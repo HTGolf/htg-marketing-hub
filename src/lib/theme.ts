@@ -1,5 +1,12 @@
-// Single source of truth for colours used outside CSS (the PDF renderer).
-// src/app/globals.css defines the same tokens for the web UI; keep them in sync.
+// Colours used outside CSS. The web UI reads its tokens from src/app/globals.css; these are the few places
+// that cannot (browser chrome metadata, and the printed PDF brief, which stays light on purpose).
+
+/** Browser chrome for the app: mirrors --canvas in globals.css. */
+export const chrome = {
+  themeColor: "#07080A",
+} as const;
+
+/** The PDF brief's palette: a printed document, light paper and HTG red. */
 export const colors = {
   brand: "#BC133E",
   brandSoft: "#FBECF0",

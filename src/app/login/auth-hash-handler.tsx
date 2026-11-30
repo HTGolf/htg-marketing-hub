@@ -35,14 +35,14 @@ export function AuthHashHandler() {
 
   if (state === "working") {
     return (
-      <p role="status" className="mb-4 rounded-lg bg-brand-soft px-3 py-2 text-sm">
+      <p role="status" className="mb-4 rounded-lg bg-bad-wash px-3 py-2 text-sm">
         Signing you in…
       </p>
     );
   }
   if (state === "error") {
     return (
-      <p role="alert" className="mb-4 rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-strong">
+      <p role="alert" className="mb-4 rounded-lg bg-bad-wash px-3 py-2 text-sm text-bad">
         {EXPIRED}
       </p>
     );

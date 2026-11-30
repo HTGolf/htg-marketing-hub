@@ -9,7 +9,12 @@ export const STATUS_DOT: Record<Status, string> = {
 };
 
 export function StatusDot({ status, className = "" }: { status: Status; className?: string }) {
-  return <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[status] ?? "bg-muted"} ${className}`} />;
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${STATUS_DOT[status] ?? "bg-muted"} ${className}`}
+    />
+  );
 }
 
 export function StatusPill({ status }: { status: Status }) {
@@ -53,14 +58,14 @@ export function PlanProgress({
   const missing = parts.filter((p) => !p.on).map((p) => p.label.toLowerCase());
   const summary =
     done === 0 ? "Not started" : complete ? (flagged ? "Brand check flagged" : "Plan ready") : `Needs ${missing.join(", ")}`;
-  const tone = complete ? (flagged ? "text-warn" : "text-ok") : done === 0 ? "text-muted" : "text-ink-2";
+  const tone = complete ? (flagged ? "text-warn" : "text-good") : done === 0 ? "text-muted" : "text-fg-2";
   const segment = (on: boolean, i: number) =>
-    !on ? "bg-line-strong" : i === 3 && flagged ? "bg-warn" : complete && !flagged ? "bg-ok" : "bg-ink-2";
+    !on ? "bg-panel-hi" : i === 3 && flagged ? "bg-warn" : complete && !flagged ? "bg-good" : "bg-fg-2";
   return (
     <span className={`flex min-w-0 ${compact ? "items-center gap-2" : "flex-col gap-1.5"}`} title={summary}>
       <span aria-hidden className="flex shrink-0 gap-[3px]">
         {parts.map((p, i) => (
-          <span key={p.label} className={`h-1.5 rounded-full ${compact ? "w-3.5" : "w-5"} ${segment(p.on, i)}`} />
+          <span key={p.label} className={`h-1 rounded-full ${compact ? "w-3.5" : "w-6"} ${segment(p.on, i)}`} />
         ))}
       </span>
       <span className={`min-w-0 text-[0.75rem] leading-snug font-medium ${tone}`}>
