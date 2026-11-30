@@ -7,6 +7,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as mockSupabase from "./mock-supabase.mjs";
 import * as mockClaude from "./mock-claude.mjs";
+import * as mockShopify from "./mock-shopify.mjs";
+import * as mockMeta from "./mock-meta.mjs";
+import { AD_ACCOUNT_ID } from "./metrics-fixture.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS_DEFAULT = "/tmp/claude-0/-home-user/e5afe947-3a0a-5c01-a3e5-a87964d6d009/scratchpad/shots";
@@ -34,8 +37,16 @@ const password = crypto.randomBytes(12).toString("base64url");
 
 const supabase = await mockSupabase.start({ email, password });
 const claude = await mockClaude.start();
+const shopify = await mockShopify.start();
+const meta = await mockMeta.start();
+const metaDown = await mockMeta.start({ fail: true });
+// Three app servers from one build: fully connected, nothing connected, and Meta failing.
 const appPort = await freePort();
 const appUrl = `http://127.0.0.1:${appPort}`;
+const barePort = await freePort();
+const bareUrl = `http://127.0.0.1:${barePort}`;
+const brokenPort = await freePort();
+const brokenUrl = `http://127.0.0.1:${brokenPort}`;
 
 const env = {
   ...process.env,
@@ -48,22 +59,46 @@ const env = {
   no_proxy: "127.0.0.1,localhost",
   NEXT_TELEMETRY_DISABLED: "1",
 };
+// Obviously fake credentials; the mocks only accept these.
+const shopifyEnv = {
+  SHOPIFY_STORE_DOMAIN: "htg-e2e.myshopify.com",
+  SHOPIFY_CLIENT_ID: mockShopify.CLIENT_ID,
+  SHOPIFY_CLIENT_SECRET: mockShopify.CLIENT_SECRET,
+  SHOPIFY_API_BASE_URL: shopify.url,
+};
+const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL"]) {
+  delete env[k];
+}
 
-let server;
+const servers = [];
+async function startApp(port, url, extraEnv) {
+  const child = spawn("npx", ["next", "start", "-p", String(port), "-H", "127.0.0.1"], {
+    cwd: root,
+    env: { ...env, ...extraEnv },
+    stdio: "inherit",
+  });
+  servers.push({ child, port });
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(`${url}/login`);
+      if (r.ok) return;
+    } catch {}
+    if (i > 60) throw new Error(`app on ${port} did not start`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 let failed = false;
 try {
   console.log("e2e: building app against mocks");
   await run("npx", ["next", "build"], env);
 
-  server = spawn("npx", ["next", "start", "-p", String(appPort), "-H", "127.0.0.1"], { cwd: root, env, stdio: "inherit" });
-  for (let i = 0; ; i++) {
-    try {
-      const r = await fetch(`${appUrl}/login`);
-      if (r.ok) break;
-    } catch {}
-    if (i > 60) throw new Error("app did not start");
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  await Promise.all([
+    startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url) }),
+    startApp(barePort, bareUrl, {}),
+    startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
+  ]);
 
   await run("node", ["--test", "--test-concurrency=1", "e2e/app.test.mjs"], {
     ...env,
@@ -72,18 +107,25 @@ try {
     E2E_PASSWORD: password,
     E2E_SUPABASE_URL: supabase.url,
     E2E_CLAUDE_URL: claude.url,
+    E2E_BARE_URL: bareUrl,
+    E2E_BROKEN_URL: brokenUrl,
+    E2E_SHOPIFY_URL: shopify.url,
+    E2E_META_URL: meta.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
   });
 } catch (e) {
   failed = true;
   console.error(String(e?.message ?? e));
 } finally {
-  if (server) {
-    server.kill("SIGTERM");
+  for (const { child, port } of servers) {
+    child.kill("SIGTERM");
     // npx spawns a child; make sure the listening process is gone.
-    spawn("pkill", ["-f", `next start -p ${appPort}`], { stdio: "ignore" });
+    spawn("pkill", ["-f", `next start -p ${port}`], { stdio: "ignore" });
   }
   await supabase.close();
   await claude.close();
+  await shopify.close();
+  await meta.close();
+  await metaDown.close();
 }
 process.exit(failed ? 1 : 0);

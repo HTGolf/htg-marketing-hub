@@ -6,6 +6,9 @@ import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import * as fx from "./metrics-fixture.mjs";
+import * as mockMeta from "./mock-meta.mjs";
+import * as mockShopify from "./mock-shopify.mjs";
 
 function loadPlaywright() {
   const req = createRequire(import.meta.url);
@@ -142,6 +145,218 @@ test("sign in lands on home", async () => {
   // Signed-in users are bounced away from /login.
   await page.goto(`${BASE}/login`);
   assert.equal(new URL(page.url()).pathname, "/");
+});
+
+// ---------- Performance (Shopify + Meta Ads) ----------
+// Expected answers are worked out here from e2e/metrics-fixture.mjs, without the app's own code.
+
+const BARE = process.env.E2E_BARE_URL;
+const BROKEN = process.env.E2E_BROKEN_URL;
+const SHOPIFY_MOCK = process.env.E2E_SHOPIFY_URL;
+
+function expected(cur, prev) {
+  const days = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const shop = (ks) =>
+    ks.reduce(
+      (s, k) => {
+        const d = fx.shopDay(k);
+        s.sales += d.sales;
+        s.sessions += d.sessions;
+        s.converted += d.converted;
+        for (const c of fx.checkoutsOn(k)) if (!c.completed) {
+          s.abandoned += 1;
+          s.abandonedValue += c.value;
+        }
+        return s;
+      },
+      { sales: 0, sessions: 0, converted: 0, abandoned: 0, abandonedValue: 0 },
+    );
+  const meta = (ks) =>
+    ks.reduce(
+      (s, k) => {
+        const d = fx.metaDay(k);
+        if (!d) return s;
+        s.spend += d.spend;
+        s.clicks += d.linkClicks;
+        s.value += d.purchaseValue;
+        s.purchases += d.purchases;
+        return s;
+      },
+      { spend: 0, clicks: 0, value: 0, purchases: 0 },
+    );
+  return { shop: shop(days(...cur)), shopPrev: shop(days(...prev)), meta: meta(days(...cur)), metaPrev: meta(days(...prev)) };
+}
+const usd = (n, digits = 0) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+const compactUsd = (n) =>
+  Math.abs(n) >= 10_000
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(n).replace("K", "k")
+    : usd(n);
+const pctChange = (a, b) => Math.abs(Math.round(((a - b) / b) * 100));
+
+const kpi = (id) => page.getByTestId(`kpi-${id}`);
+const kpiValue = async (id) => (await kpi(id).locator("[data-part=value]").innerText()).trim();
+const kpiDelta = async (id) => (await kpi(id).locator("[data-part=delta]").innerText()).replace(/\s+/g, " ").trim();
+
+/** Home screenshots at the three review widths. */
+async function homeShots(name) {
+  await page.waitForLoadState("networkidle");
+  for (const [label, size] of [["1440", { width: 1440, height: 900 }], ["1024", { width: 1024, height: 768 }], ["390", MOBILE]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOTS, `home2-${name}-${label}.png`), fullPage: true });
+    const overflow = await page.evaluate(() => {
+      const over = document.documentElement.scrollWidth - window.innerWidth;
+      const culprits = [...document.querySelectorAll("body *")]
+        .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+        .slice(0, 3)
+        .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`);
+      return { over, culprits };
+    });
+    assert.ok(overflow.over <= 0, `no sideways scroll at ${label}px (${overflow.over}px over: ${overflow.culprits.join(" | ")})`);
+  }
+  await page.setViewportSize(DESKTOP);
+}
+
+test("performance: connected home shows the fixture's totals, deltas and top ad", async () => {
+  await page.goto(`${BASE}/`);
+  await page.getByTestId("performance").waitFor();
+  const e = expected([1, 30], [31, 60]);
+
+  // Shopify
+  assert.equal(await kpiValue("total-sales"), compactUsd(e.shop.sales));
+  assert.equal(await kpi("total-sales").locator("[data-part=value]").getAttribute("title"), usd(e.shop.sales, 2));
+  assert.equal(await kpiDelta("total-sales"), `up ${pctChange(e.shop.sales, e.shopPrev.sales)}% vs prior 30d`);
+  assert.equal(await kpiValue("visitors"), e.shop.sessions.toLocaleString("en-US"));
+  assert.equal(await kpiDelta("visitors"), `up ${pctChange(e.shop.sessions, e.shopPrev.sessions)}% vs prior 30d`);
+  const conv = e.shop.converted / e.shop.sessions;
+  const convPrev = e.shopPrev.converted / e.shopPrev.sessions;
+  assert.equal(await kpiValue("conversion"), `${(conv * 100).toFixed(1)}%`);
+  assert.equal(await kpiDelta("conversion"), `up ${Math.abs((conv - convPrev) * 100).toFixed(1)} pts vs prior 30d`);
+  assert.equal(await kpiValue("abandoned"), String(e.shop.abandoned));
+  assert.equal(await kpiDelta("abandoned"), `up ${pctChange(e.shop.abandoned, e.shopPrev.abandoned)}% vs prior 30d`);
+  // Abandoned carts going up is bad: red. Sales going up is good: green.
+  assert.match(await kpi("abandoned").locator("[data-part=delta] .text-brand-strong").innerText(), /%/);
+  assert.match(await kpi("total-sales").locator("[data-part=delta] .text-ok").innerText(), /%/);
+
+  // Meta
+  assert.equal(await kpiValue("ad-spend"), compactUsd(e.meta.spend));
+  // Spend is neutral: grey either way.
+  assert.equal(await kpi("ad-spend").locator("[data-part=delta] .text-muted").first().isVisible(), true);
+  assert.equal(await kpi("ad-spend").locator("[data-part=delta] .text-ok, [data-part=delta] .text-brand-strong").count(), 0);
+  const cpc = e.meta.spend / e.meta.clicks;
+  assert.equal(await kpiValue("cpc"), usd(cpc, 2));
+  const roas = e.meta.value / e.meta.spend;
+  assert.equal(await kpiValue("roas"), `${roas.toFixed(2)}×`);
+  assert.equal(await kpiDelta("roas"), `up ${pctChange(roas, e.metaPrev.value / e.metaPrev.spend)}% vs prior 30d`);
+
+  // The answer: Meta-attributed return per $1 against the $6 goal, and blended shown separately.
+  assert.equal((await page.getByTestId("hero-roas").innerText()).trim(), usd(roas, 2));
+  assert.equal((await page.getByTestId("goal-chip").innerText()).trim(), "Below goal");
+  const blended = e.shop.sales / e.meta.spend;
+  assert.equal((await page.getByTestId("hero-blended").locator("[data-part=value]").innerText()).trim(), usd(blended, 2));
+  assert.match(await page.getByTestId("hero-facts").innerText(), new RegExp(`${compactUsd(e.meta.spend).replace("$", "\\$")} spent`));
+
+  // Top ad: tied on sales with a bigger ad, wins on ROAS; the $2 ad with the best ROAS is ignored.
+  const top = page.getByTestId("top-ad");
+  assert.equal((await top.getByTestId("top-ad-name").innerText()).trim(), fx.TOP_AD.name);
+  const stats = (await top.getByTestId("top-ad-stats").innerText()).replace(/\s+/g, " ");
+  assert.match(stats, /Spend \$250 ROAS 10\.40× CPC \$1\.25/);
+  const href = await top.getByTestId("top-ad-open").getAttribute("href");
+  assert.equal(href, `https://adsmanager.facebook.com/adsmanager/manage/ads?act=${fx.AD_ACCOUNT_ID}&selected_ad_ids=${fx.TOP_AD.id}`);
+  assert.ok(await top.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0), "preview image loads");
+
+  // Trend chart and the updated pill.
+  assert.equal(await page.getByTestId("trend").locator("table tbody tr").count(), 30);
+  assert.match(await page.getByTestId("updated-pill").innerText(), /Updated \d{1,2}:\d{2}\s?[AP]M/);
+
+  // The Dev Dashboard path was used: client credentials, then the versioned GraphQL endpoint.
+  const shopReqs = await (await fetch(`${SHOPIFY_MOCK}/__requests`)).json();
+  assert.ok(shopReqs.some((r) => r.path === "/admin/oauth/access_token"), "token exchange");
+  assert.ok(shopReqs.some((r) => r.path === "/admin/api/2026-10/graphql.json"), "versioned GraphQL endpoint");
+
+  // No credential ever reaches the page.
+  const html = await page.content();
+  for (const secret of [mockMeta.ACCESS_TOKEN, mockShopify.CLIENT_SECRET, mockShopify.CLIENT_ID]) assert.ok(!html.includes(secret), "no secrets in HTML");
+
+  await homeShots("connected");
+});
+
+test("performance: range control, tiny bases and today", async () => {
+  await page.goto(`${BASE}/`);
+  await Promise.all([page.waitForURL(/\?range=7d$/), page.getByRole("link", { name: "7 days", exact: true }).click()]);
+  await page.getByTestId("performance").waitFor();
+  assert.equal(await page.getByTestId("range-control").locator("[aria-current=true]").innerText(), "7 days");
+  const e = expected([1, 7], [8, 14]);
+  assert.equal(await kpiValue("total-sales"), compactUsd(e.shop.sales));
+  // A previous base under 5 reads "was 3" in grey, never a red percentage.
+  assert.equal(e.shopPrev.abandoned < 5, true);
+  assert.match(await kpiDelta("abandoned"), new RegExp(`^was ${e.shopPrev.abandoned}\\b`));
+  assert.equal(await page.getByTestId("trend").locator("table tbody tr").count(), 7);
+
+  await page.goto(`${BASE}/?range=today`);
+  await page.getByTestId("performance").waitFor();
+  const t = expected([0, 0], [1, 1]);
+  assert.equal(await kpiValue("total-sales"), compactUsd(t.shop.sales));
+  assert.match(await kpiDelta("total-sales"), /vs yesterday$/);
+  // A running day is never coloured as good or bad.
+  assert.equal(await page.getByTestId("group-shopify").locator("[data-part=delta] .text-ok, [data-part=delta] .text-brand-strong").count(), 0);
+  await page.screenshot({ path: path.join(SHOTS, "home2-today-1440.png"), fullPage: false });
+});
+
+test("performance: not connected shows calm notes and dashes, never $0", async () => {
+  await page.goto(`${BARE}/`);
+  await page.getByTestId("performance").waitFor();
+  for (const id of ["total-sales", "visitors", "conversion", "abandoned", "ad-spend", "cpc", "roas"]) {
+    assert.equal(await kpiValue(id), "—", `${id} shows a dash`);
+  }
+  assert.equal((await page.getByTestId("hero-roas").innerText()).trim(), "—");
+  assert.match(await page.getByTestId("note-Shopify").innerText(), /Shopify isn't connected/);
+  assert.match(await page.getByTestId("note-Meta Ads").innerText(), /Meta Ads isn't connected/);
+  assert.equal(await page.getByTestId("updated-pill").count(), 0);
+  const text = await page.getByTestId("performance").innerText();
+  assert.doesNotMatch(text, /\$0(?![\d.,])/, "no fake $0");
+  assert.equal(await page.getByTestId("note-Shopify").getByRole("link", { name: /Set up in Settings/ }).getAttribute("href"), "/settings#connections");
+  // The rest of Home still works.
+  assert.ok(await page.getByText("AI spend this month").isVisible());
+  await homeShots("not-connected");
+
+  await page.goto(`${BARE}/settings`);
+  const conns = page.getByTestId("connections");
+  assert.match(await page.getByTestId("connection-shopify").innerText(), /Not connected[\s\S]*SHOPIFY_STORE_DOMAIN[\s\S]*SHOPIFY_CLIENT_ID[\s\S]*SHOPIFY_CLIENT_SECRET/);
+  assert.match(await page.getByTestId("connection-meta").innerText(), /Not connected[\s\S]*META_ACCESS_TOKEN[\s\S]*META_AD_ACCOUNT_ID/);
+  assert.equal(await conns.locator("input").count(), 0, "no token inputs");
+  await page.getByTestId("connections").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, "home2-settings-not-connected-1440.png"), fullPage: true });
+});
+
+test("performance: Meta failing leaves Shopify working", async () => {
+  await page.goto(`${BROKEN}/`);
+  await page.getByTestId("performance").waitFor();
+  const e = expected([1, 30], [31, 60]);
+  assert.equal(await kpiValue("total-sales"), compactUsd(e.shop.sales));
+  assert.equal(await kpiValue("ad-spend"), "—");
+  const note = page.getByTestId("note-Meta Ads");
+  assert.equal(await note.getAttribute("role"), "alert");
+  assert.match(await note.innerText(), /Couldn't load Meta Ads\. Meta rejected the access token/);
+  assert.equal(await note.getByRole("link", { name: "Retry" }).getAttribute("href"), "/");
+  assert.equal(await page.getByTestId("note-Shopify").count(), 0);
+  assert.doesNotMatch(await page.getByTestId("performance").innerText(), /OAuthException|fbtrace|Session has expired/);
+  await homeShots("error");
+
+  await page.goto(`${BROKEN}/settings`);
+  assert.match(await page.getByTestId("connection-meta").innerText(), /Error[\s\S]*Meta rejected the access token/);
+  assert.match(await page.getByTestId("connection-shopify").innerText(), /Connected[\s\S]*HTG e2e store/);
+});
+
+test("settings: connections show connected without any token values", async () => {
+  await page.goto(`${BASE}/settings`);
+  assert.match(await page.getByTestId("connection-shopify").innerText(), /Connected[\s\S]*HTG e2e store/);
+  assert.match(await page.getByTestId("connection-meta").innerText(), /Connected[\s\S]*HTG e2e ad account/);
+  const html = await page.content();
+  for (const secret of [mockMeta.ACCESS_TOKEN, mockShopify.CLIENT_SECRET]) assert.ok(!html.includes(secret), "no secrets in settings");
+  await page.getByTestId("connections").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, "home2-settings-connected-1440.png"), fullPage: true });
 });
 
 test("new item form and item creation", async () => {
