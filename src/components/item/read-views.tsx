@@ -121,11 +121,11 @@ export function LocationsView({ locations, bookedVenue }: { locations: Location[
 // ------------------------------------------------------------------ Shot list
 export function PriorityBadge({ priority }: { priority: Shot["priority"] }) {
   return priority === "must" ? (
-    <span className="inline-flex items-center rounded-full border border-brand-line bg-brand-soft px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.04em] text-brand-strong uppercase">
+    <span className="inline-flex items-center rounded-full border border-ink/80 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.04em] text-ink uppercase">
       Must
     </span>
   ) : (
-    <span className="inline-flex items-center rounded-full border border-line-strong px-2 py-0.5 text-[0.6875rem] font-medium tracking-[0.04em] text-muted uppercase">
+    <span className="inline-flex items-center rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[0.6875rem] font-medium tracking-[0.04em] text-muted uppercase">
       Nice
     </span>
   );
@@ -145,24 +145,35 @@ export function ShotTotals({ shots }: { shots: Shot[] }) {
     },
     { label: "Total", value: formatMinutes(t.total), sub: `${t.count} ${t.count === 1 ? "shot" : "shots"}`, key: true },
   ];
+  const mustShare = t.total > 0 ? Math.round((t.must / t.total) * 100) : 0;
   return (
-    <dl className="grid grid-cols-3 divide-x divide-line rounded-lg border border-line" data-testid="shot-totals">
-      {cells.map((c) => (
-        <div key={c.label} className="min-w-0 px-2.5 py-3.5 sm:px-5 sm:py-4">
-          <dt className="text-[0.625rem] font-semibold tracking-[0.08em] whitespace-nowrap text-muted uppercase sm:text-[0.6875rem]">
-            {c.label}
-          </dt>
-          <dd
-            className={`mt-1.5 font-serif text-[1.0625rem] leading-tight font-medium whitespace-nowrap tabular-nums sm:text-[1.625rem] ${
-              c.key ? "text-brand" : "text-ink"
-            }`}
-          >
-            {c.value}
-          </dd>
-          <dd className="mt-1.5 text-[0.75rem] text-muted">{c.sub}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="overflow-hidden rounded-lg border border-line">
+      <dl className="grid grid-cols-3 divide-x divide-line" data-testid="shot-totals">
+        {cells.map((c) => (
+          <div key={c.label} className={`min-w-0 px-2.5 py-3.5 sm:px-5 sm:py-4 ${c.key ? "bg-surface" : ""}`}>
+            <dt className="flex items-center gap-1.5 text-[0.625rem] font-semibold tracking-[0.08em] whitespace-nowrap text-muted uppercase sm:text-[0.6875rem]">
+              {c.key ? null : (
+                <span
+                  aria-hidden
+                  className={`hidden h-2 w-2 rounded-full sm:inline-block ${
+                    c.label === "Must-have" ? "bg-ink" : "border border-dashed border-muted"
+                  }`}
+                />
+              )}
+              {c.label}
+            </dt>
+            <dd className="mt-1.5 font-serif text-[1.0625rem] leading-tight font-medium whitespace-nowrap text-ink tabular-nums sm:text-[1.625rem]">
+              {c.value}
+            </dd>
+            <dd className="mt-1.5 text-[0.75rem] text-muted tabular-nums">{c.sub}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* Share of shoot time that is must-have. */}
+      <div aria-hidden className="flex h-1 bg-line">
+        <span className="bg-ink" style={{ width: `${mustShare}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -199,18 +210,18 @@ export function ShotListView({ shots }: { shots: Shot[] }) {
             </tr>
             {g.shots.map(({ shot, detail }) => (
               <tr key={shot.number} data-shot-row className="border-b border-line align-top">
-                <td className="py-3.5 pr-3 pl-3 font-serif text-[1rem] text-muted tabular-nums">{pad(shot.number)}</td>
-                <td className="py-3.5 pr-4">
+                <td className="py-3 pr-3 pl-3 font-serif text-[1rem] text-muted tabular-nums">{pad(shot.number)}</td>
+                <td className="py-3 pr-4">
                   <p className="font-medium text-ink">{dash(shot.action)}</p>
                   <p className="mt-0.5 text-[0.8125rem] text-muted">
                     {[shot.framing, detail].filter(Boolean).join(" · ") || "—"}
                   </p>
                 </td>
-                <td className="py-3.5 pr-4 text-ink-2">{dash(shot.talent)}</td>
-                <td className="py-3.5 pr-4 text-ink-2">{dash(shot.product)}</td>
-                <td className="py-3.5 pr-4 text-ink-2">{dash(shot.props)}</td>
-                <td className="py-3.5 pr-4 text-right whitespace-nowrap text-ink-2 tabular-nums">{shot.est_minutes} min</td>
-                <td className="py-3.5">
+                <td className="py-3 pr-4 text-ink-2">{dash(shot.talent)}</td>
+                <td className="py-3 pr-4 text-ink-2">{dash(shot.product)}</td>
+                <td className="py-3 pr-4 text-ink-2">{dash(shot.props)}</td>
+                <td className="py-3 pr-4 text-right whitespace-nowrap text-ink-2 tabular-nums">{shot.est_minutes} min</td>
+                <td className="py-3">
                   <PriorityBadge priority={shot.priority} />
                 </td>
               </tr>

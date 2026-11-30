@@ -328,3 +328,46 @@ body {
     }
   }
 }
+
+/*
+ * Calendar channel tints: soft fills for month-board bars. Each is its --ch-* colour mixed with
+ * white (13% for the fill, 22% for hover); ink text stays above 12:1 on all of them.
+ */
+:root {
+  --ch-social-ads-soft: #e2eaf4;
+  --ch-social-ads-hover: #cedcec;
+  --ch-search-ads-soft: #dfecec;
+  --ch-search-ads-hover: #c9dfdf;
+  --ch-tv-ads-soft: #ece6f3;
+  --ch-tv-ads-hover: #ded5ea;
+  --ch-email-soft: #f2eade;
+  --ch-email-hover: #e9dbc7;
+  --ch-organic-social-soft: #eaece0;
+  --ch-organic-social-hover: #dcdecb;
+  --ch-other-soft: #eaeaeb;
+  --ch-other-hover: #dbdcdd;
+}
+
+@layer components {
+  /* Invalid form controls: set aria-invalid="true" next to an inline .field-error message. */
+  .field[aria-invalid="true"] {
+    @apply border-brand bg-brand-soft/40;
+  }
+  .field-error {
+    @apply mt-1.5 text-[0.8125rem] font-medium text-brand-strong;
+  }
+  .label-note {
+    @apply ml-1 font-normal tracking-normal text-muted normal-case;
+  }
+  /* Chip rail: one scrolling row on phones (scrolls inside itself, never the page), wraps from sm up. */
+  .chip-rail {
+    @apply -mx-4 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0;
+    scrollbar-width: none;
+  }
+  .chip-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .chip-rail > li {
+    @apply shrink-0;
+  }
+}
