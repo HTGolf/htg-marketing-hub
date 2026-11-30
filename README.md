@@ -26,6 +26,7 @@ Environment variables (never commit real values):
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase dashboard, Project Settings, API |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page (the anon/public key) |
 | `ANTHROPIC_API_KEY` | Anthropic Console. Server-side only, never exposed to the browser |
+| `ANTHROPIC_WORKSPACE_ID` | Optional. Only needed if Generate says the key "isn't tied to a workspace": either create the API key inside a workspace in the Claude Console (preferred), or copy the workspace ID from Console, Settings, Workspaces and add it here. When set it is sent as the `anthropic-workspace-id` header on every Claude request |
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 
 The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateForItem } from "@/lib/ai/generate";
-import { AI_NOT_CONNECTED_MESSAGE, AiConfigError, isAiConfigured } from "@/lib/ai/run";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/errors";
+import { AI_NOT_CONNECTED_MESSAGE, AiApiError, AiConfigError, isAiConfigured } from "@/lib/ai/run";
 import { SECTION_KEYS, sectionKeySchema } from "@/lib/ai/schemas";
 import { SpendCapError } from "@/lib/ai/spend-cap";
 import { createClient } from "@/lib/supabase/server";
@@ -42,9 +43,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     if (e instanceof AiConfigError) {
       return NextResponse.json({ error: e.message, code: "config" }, { status: 503 });
     }
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Generation failed." },
-      { status: 500 },
-    );
+    if (e instanceof AiApiError) {
+      return NextResponse.json({ error: e.message, code: e.friendly.kind }, { status: e.friendly.status });
+    }
+    // App errors (item not found, invalid model output) carry plain messages; anything else stays generic.
+    const message = e instanceof Error && !/[{}]/.test(e.message) ? e.message : AI_ERROR_MESSAGES.generic;
+    if (!(e instanceof Error) || message === AI_ERROR_MESSAGES.generic) console.error("[ai] generate failed", e instanceof Error ? e.name : typeof e);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

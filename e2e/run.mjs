@@ -43,6 +43,7 @@ const env = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
   ANTHROPIC_API_KEY: "e2e-placeholder-key",
   ANTHROPIC_BASE_URL: claude.url,
+  ANTHROPIC_WORKSPACE_ID: "wrkspc_e2e_placeholder",
   NO_PROXY: "127.0.0.1,localhost",
   no_proxy: "127.0.0.1,localhost",
   NEXT_TELEMETRY_DISABLED: "1",

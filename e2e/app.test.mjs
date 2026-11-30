@@ -608,6 +608,29 @@ test("settings cap edit", async () => {
   await shot("settings");
 });
 
+test("a Claude API error shows a plain message, never raw JSON", async () => {
+  await fetch(`${CLAUDE}/__reset`);
+  const apiMessage =
+    "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.";
+  await fetch(`${CLAUDE}/__fail?status=400&type=invalid_request_error&message=${encodeURIComponent(apiMessage)}`);
+  try {
+    await page.goto(itemUrls.gloves);
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    const alert = page.locator("p[role=alert]");
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Your Claude API key isn't tied to a workspace/);
+    await toast("Your Claude API key isn't tied to a workspace").waitFor();
+    const text = await page.locator("body").innerText();
+    assert.doesNotMatch(text, /invalid_request_error|"type"|anthropic-workspace-id header/);
+    const reqs = await claudeRequests();
+    assert.ok(reqs.length >= 1, "the app called the API");
+    assert.ok(reqs.every((r) => r.headers["anthropic-workspace-id"] === "wrkspc_e2e_placeholder"), "workspace header sent");
+    await shot("items-detail-ai-error", { fullPage: false, prepare: () => page.evaluate(() => window.scrollTo(0, 0)) });
+  } finally {
+    await fetch(`${CLAUDE}/__reset`);
+  }
+});
+
 test("spend cap of 0 refuses generation without calling Claude", async () => {
   await page.goto(`${BASE}/settings`);
   await page.fill("#cap", "0");

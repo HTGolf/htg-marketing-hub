@@ -59,6 +59,8 @@ const brandCheck = {
 export function start({ port = 0 } = {}) {
   const requests = [];
   let delayMs = 0;
+  // Test control: when set, every /v1/messages call fails with this status and Anthropic-style error body.
+  let failWith = null;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -72,12 +74,21 @@ export function start({ port = 0 } = {}) {
       if (url.pathname === "/__reset") {
         requests.length = 0;
         delayMs = 0;
+        failWith = null;
         return send(200, { ok: true });
       }
       // Test control: slow responses down so the UI's in-progress state can be observed.
       if (url.pathname === "/__delay") {
         delayMs = Number(url.searchParams.get("ms") ?? 0) || 0;
         return send(200, { delayMs });
+      }
+      if (url.pathname === "/__fail") {
+        failWith = {
+          status: Number(url.searchParams.get("status") ?? 500),
+          type: url.searchParams.get("type") ?? "api_error",
+          message: url.searchParams.get("message") ?? "Internal server error",
+        };
+        return send(200, failWith);
       }
       if (url.pathname !== "/v1/messages" || req.method !== "POST") {
         return send(404, { type: "error", error: { type: "not_found_error", message: "not found" } });
@@ -88,7 +99,16 @@ export function start({ port = 0 } = {}) {
       } catch {
         return send(400, { type: "error", error: { type: "invalid_request_error", message: "bad json" } });
       }
-      requests.push({ headers: { "x-api-key": req.headers["x-api-key"] ? "present" : "missing" }, body });
+      requests.push({
+        headers: {
+          "x-api-key": req.headers["x-api-key"] ? "present" : "missing",
+          "anthropic-workspace-id": req.headers["anthropic-workspace-id"] ?? null,
+        },
+        body,
+      });
+      if (failWith) {
+        return send(failWith.status, { type: "error", error: { type: failWith.type, message: failWith.message } });
+      }
 
       const props = body.output_config?.format?.schema?.properties ?? {};
       let out;

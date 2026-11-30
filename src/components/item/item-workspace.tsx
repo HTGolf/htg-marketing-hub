@@ -343,7 +343,11 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const message: string = body.error ?? "Generation failed. Please try again.";
+        // Only ever show a plain sentence, never a raw API body.
+        const message: string =
+          typeof body.error === "string" && body.error && !/^\s*[[{]/.test(body.error)
+            ? body.error
+            : "Generation failed. Please try again.";
         setGenError({ scope, message, code: body.code });
         toast.error(message);
         return;
