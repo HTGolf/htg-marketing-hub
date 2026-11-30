@@ -80,4 +80,20 @@ npm run build
 npx tsc --noEmit
 npm run lint
 npm test
+npm run e2e
 ```
+
+## End-to-end tests
+
+`npm run e2e` exercises the real app in Chromium with no real credentials. `e2e/mock-supabase.mjs` imitates
+the parts of Supabase Auth and PostgREST the app uses (in-memory data, seeded with the brand vision from the
+migration and a generated test user) and `e2e/mock-claude.mjs` imitates the Anthropic Messages API. The app
+reaches them only through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`ANTHROPIC_API_KEY`, and the SDK's `ANTHROPIC_BASE_URL`); there is no test mode in `src/`.
+
+`e2e/run.mjs` picks free ports, generates a throwaway email and password, runs `next build` against the mocks,
+starts the app, then runs `e2e/app.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
+is off). It covers login redirect and errors, sign in/out, item creation, generation (all and per section),
+shot list edits, status, PDF export, brand edit, settings cap and spend-cap refusal. Full-page screenshots of
+every screen at 1440x900 and 390x844 plus `brief.pdf` are written to `E2E_SHOTS_DIR` (default is the session
+scratchpad `shots/` folder). The build overwrites `.next`, so run `npm run build` again before deploying locally.
