@@ -42,11 +42,15 @@ The app builds and the checks run without any of these set.
 
 Team members set their own passwords through an emailed link. There is no sign-up page.
 
-1. In Supabase, Authentication, Emails, edit the templates so the links go to this app:
+1. The default Supabase email templates work out of the box. Their links go through Supabase and land on
+   `/login`, where the app picks up the session (URL fragment or `?code=`) and sends the user to `/set-password`.
+2. Optional: custom templates using `token_hash` need custom SMTP (Supabase will not let you edit templates
+   without it). If you set that up, point the links at:
    - "Invite user": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
    - "Reset password": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
-2. In Authentication, URL Configuration, the Site URL must be the deployed Vercel URL, or the links will
-   point at the wrong place.
+   Both styles keep working side by side.
+   In Authentication, URL Configuration, the Site URL must be the deployed Vercel URL in either case, or the
+   links will point at the wrong place.
 3. Send invites from Authentication, Users, Invite user. The invitee clicks the link, lands on
    `/set-password`, picks a password (minimum 10 characters) and is signed in.
 4. Forgotten passwords: "Forgot password?" on the login page sends the Reset password email. The page shows

@@ -11,6 +11,16 @@ export async function GET(request: NextRequest) {
   const tokenHash = searchParams.get("token_hash");
   const type = TYPES.find((t) => t === searchParams.get("type"));
   const fail = () => NextResponse.redirect(new URL("/login?error=link", request.url));
+
+  // PKCE flow: ?code=... from the default Supabase email templates.
+  const code = searchParams.get("code");
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) return fail();
+    return NextResponse.redirect(new URL("/set-password", request.url));
+  }
+
   if (!tokenHash || !type) return fail();
 
   const supabase = await createClient();

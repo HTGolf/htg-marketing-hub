@@ -31,7 +31,7 @@ export async function requestReset(formData: FormData) {
       const proto = h.get("x-forwarded-proto") ?? "https";
       const supabase = await createClient();
       await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: host ? `${proto}://${host}` : undefined,
+        redirectTo: host ? `${proto}://${host}/login` : undefined,
       });
     } catch {
       // Swallow errors on purpose: the response must not depend on the email.

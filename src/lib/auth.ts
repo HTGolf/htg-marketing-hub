@@ -19,3 +19,32 @@ export function validateNewPassword(password: string, confirm: string): string |
   if (password !== confirm) return "Passwords do not match.";
   return null;
 }
+
+export type HashSession =
+  | { kind: "session"; accessToken: string; refreshToken: string; type: string | null }
+  | { kind: "error"; message: string }
+  | { kind: "none" };
+
+/**
+ * Parses the URL fragment Supabase's implicit flow appends to the redirect
+ * ("#access_token=...&refresh_token=...&type=invite" or "#error=...").
+ * Pure: never logs or stores anything.
+ */
+export function parseAuthHash(hash: string | null | undefined): HashSession {
+  if (!hash) return { kind: "none" };
+  const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  const accessToken = params.get("access_token");
+  const refreshToken = params.get("refresh_token");
+  if (accessToken && refreshToken) {
+    return { kind: "session", accessToken, refreshToken, type: params.get("type") };
+  }
+  if (params.has("error") || params.has("error_code")) {
+    return { kind: "error", message: params.get("error_description") ?? params.get("error") ?? "error" };
+  }
+  return { kind: "none" };
+}
+
+/** Where to send the user after the session from a link is established. */
+export function destinationForLinkType(type: string | null | undefined): string {
+  return type === "invite" || type === "recovery" ? "/set-password" : "/";
+}

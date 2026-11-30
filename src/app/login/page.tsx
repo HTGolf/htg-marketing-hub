@@ -1,3 +1,4 @@
+import { AuthHashHandler } from "./auth-hash-handler";
 import { requestReset, signIn } from "./actions";
 
 export default async function LoginPage({
@@ -16,6 +17,7 @@ export default async function LoginPage({
         <h1 className="mt-1 text-2xl font-bold">Marketing Hub</h1>
         <p className="mt-1 text-sm text-muted">Team access only.</p>
       </div>
+      <AuthHashHandler />
       <form action={signIn} className="space-y-4">
         <div>
           <label htmlFor="email" className="label">

@@ -34,6 +34,14 @@ export async function proxy(request: NextRequest) {
     signedIn = Boolean(data.user);
   }
 
+  // PKCE links land on / or /login with ?code=...; hand them to the confirm route.
+  const code = request.nextUrl.searchParams.get("code");
+  if (!signedIn && code && (pathname === "/" || isLogin)) {
+    const confirm = new URL("/auth/confirm", request.url);
+    confirm.searchParams.set("code", code);
+    return NextResponse.redirect(confirm);
+  }
+
   if (!signedIn && !isPublic) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     // Carry over any cookies cleared during the refresh.
