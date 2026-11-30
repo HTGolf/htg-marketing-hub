@@ -44,6 +44,14 @@
   --status-editing: #b26a00;
   --status-live: #1d6b3d;
 
+  /* Calendar channels: dots and left rules only. All >= 4.9:1 on paper and surface. */
+  --ch-social-ads: #1f5fa8;
+  --ch-search-ads: #0b6e6e;
+  --ch-tv-ads: #6b3fa0;
+  --ch-email: #9a5b00;
+  --ch-organic-social: #5f6b12;
+  --ch-other: #5d5f63;
+
   --focus: #bc133e;
 }
 
@@ -72,6 +80,12 @@
   --color-warn-soft: var(--warn-soft);
   --color-warn-line: var(--warn-line);
   --color-focus: var(--focus);
+  --color-ch-social-ads: var(--ch-social-ads);
+  --color-ch-search-ads: var(--ch-search-ads);
+  --color-ch-tv-ads: var(--ch-tv-ads);
+  --color-ch-email: var(--ch-email);
+  --color-ch-organic-social: var(--ch-organic-social);
+  --color-ch-other: var(--ch-other);
   --color-status-idea: var(--status-idea);
   --color-status-planned: var(--status-planned);
   --color-status-shooting: var(--status-shooting);
@@ -96,7 +110,7 @@
   @keyframes toast-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(-8px);
     }
     to {
       opacity: 1;

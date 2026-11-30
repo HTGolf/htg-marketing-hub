@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrandIcon, HomeIcon, ItemsIcon, SettingsIcon } from "@/components/ui/icons";
+import { BrandIcon, CalendarIcon, HomeIcon, ItemsIcon, SettingsIcon } from "@/components/ui/icons";
 
 const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon },
   { href: "/items", label: "Items", Icon: ItemsIcon },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
   { href: "/brand", label: "Brand", Icon: BrandIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon },
 ];
@@ -52,7 +53,7 @@ export function TabBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4">
+      <div className="mx-auto grid max-w-lg grid-cols-5">
         {NAV.map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (

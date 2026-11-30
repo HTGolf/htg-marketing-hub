@@ -98,6 +98,10 @@ function isoInDays(days) {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 const JUNIOR_SHOOT = isoInDays(13);
+const SUPABASE = process.env.E2E_SUPABASE_URL;
+const monthOf = (iso) => iso.slice(0, 7);
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthTitle = (iso) => `${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 test("unauthenticated visitors are redirected to /login", async () => {
   for (const p of ["/", "/items", "/brand", "/settings", "/items/new"]) {
@@ -218,6 +222,237 @@ test("items list shows mixed statuses and filters", async () => {
   // Pipeline counts link to the filtered list.
   assert.equal(await page.getByRole("link", { name: "1 Planned" }).getAttribute("href"), "/items?status=Planned");
   await shot("home");
+});
+
+// ---------------------------------------------------------------- calendar
+const dialog = () => page.getByRole("dialog");
+
+async function openNewEntry() {
+  await page.getByRole("button", { name: "New entry" }).first().click();
+  await dialog().getByLabel("Title").waitFor();
+}
+
+test("calendar: sidebar link, month grid and derived shoot entries", async () => {
+  await page.goto(`${BASE}/`);
+  await Promise.all([page.waitForURL(/\/calendar$/), page.locator("aside").getByRole("link", { name: "Calendar" }).click()]);
+  await page.getByRole("heading", { name: "Calendar", exact: true }).waitFor();
+  assert.equal(await page.locator("aside").getByRole("link", { name: "Calendar" }).getAttribute("aria-current"), "page");
+  assert.equal(await page.getByTestId("month-title").innerText(), monthTitle(isoInDays(0)));
+  // Sunday-first.
+  const heads = await page.locator("[data-testid=month-grid] .grid-cols-7").first().innerText();
+  assert.match(heads.replace(/\s+/g, " "), /^SUN MON TUE WED THU FRI SAT$/i);
+  // Shoot dates from items appear on their own, linking to the item.
+  await page.goto(`${BASE}/calendar?month=${monthOf(JUNIOR_SHOOT)}`);
+  const shootBar = page.locator("[data-testid=month-grid] a[data-bar^='shoot:']", { hasText: "Junior Sets Commercial" });
+  await shootBar.waitFor();
+  assert.equal(await shootBar.getAttribute("href"), new URL(itemUrls.junior).pathname);
+  await page.goto(`${BASE}/calendar?month=2027-03`);
+  assert.ok(await page.locator("[data-testid=month-grid] a[data-bar^='shoot:']", { hasText: "Wedge launch hero film" }).isVisible());
+  // Not stored: no calendar rows exist for the shoots.
+  const state = await (await fetch(`${SUPABASE}/__state`)).json();
+  assert.equal(state.calendar_entries.length, 0, "shoots are derived, not stored");
+  // Shoots can be filtered on their own.
+  await page.goto(`${BASE}/calendar?month=2027-03&channel=Shoot`);
+  assert.equal(await page.getByRole("list", { name: "Filter by channel" }).locator('[aria-current="true"]').innerText(), "Shoots");
+});
+
+test("calendar: create, edit and delete an entry", async () => {
+  const start = isoInDays(2);
+  const end = isoInDays(4);
+  page.on("dialog", async (d) => {
+    assert.fail(`unexpected browser dialog: ${d.message()}`);
+  });
+  await page.goto(`${BASE}/calendar?month=${monthOf(start)}`);
+  await openNewEntry();
+  // Validation: empty title, then an end date before the start date.
+  await dialog().getByRole("button", { name: "Add entry" }).click();
+  assert.match(await dialog().getByRole("alert").first().innerText(), /Title is required/);
+  await dialog().getByLabel("Title").fill("Wedge Wednesday social");
+  await dialog().getByRole("button", { name: "Add entry" }).click();
+  assert.match(await dialog().getByRole("alert").first().innerText(), /Choose a channel/);
+  await dialog().getByLabel("Channel").selectOption("Social ads");
+  await dialog().getByLabel("Start").fill(start);
+  await dialog().getByLabel("End").fill(isoInDays(1));
+  await dialog().getByRole("button", { name: "Add entry" }).click();
+  assert.match(await dialog().getByRole("alert").first().innerText(), /End date cannot be before the start date/);
+  await dialog().getByLabel("End").fill(end);
+  await dialog().getByLabel("Notes").fill("Three wedge angles, vertical.");
+  await dialog().getByLabel("Linked item").selectOption({ label: "Junior Sets Commercial" });
+  await Promise.all([dialog().waitFor({ state: "detached" }), dialog().getByRole("button", { name: "Add entry" }).click()]);
+  await toast("Entry added").waitFor();
+  const bar = page.locator("[data-testid=month-grid] button[data-bar^='entry:']", { hasText: "Wedge Wednesday social" });
+  await bar.first().waitFor();
+  let rows = (await (await fetch(`${SUPABASE}/__state`)).json()).calendar_entries;
+  assert.equal(rows.length, 1);
+  assert.deepEqual(
+    [rows[0].channel, rows[0].start_date, rows[0].end_date, rows[0].status],
+    ["Social ads", start, end, "Planned"],
+  );
+  assert.ok(rows[0].item_id, "linked item saved");
+
+  // Edit: reopens with saved values.
+  await bar.first().click();
+  assert.equal(await dialog().getByLabel("Title").inputValue(), "Wedge Wednesday social");
+  assert.equal(await dialog().getByLabel("Notes").inputValue(), "Three wedge angles, vertical.");
+  await dialog().getByLabel("Title").fill("Wedge Wednesday social v2");
+  await dialog().getByLabel("Status").selectOption("Live");
+  await Promise.all([dialog().waitFor({ state: "detached" }), dialog().getByRole("button", { name: "Save changes" }).click()]);
+  await toast("Entry updated").waitFor();
+  await page.locator("[data-testid=month-grid] button[data-bar^='entry:']", { hasText: "Wedge Wednesday social v2" }).first().waitFor();
+  rows = (await (await fetch(`${SUPABASE}/__state`)).json()).calendar_entries;
+  assert.deepEqual([rows[0].title, rows[0].status], ["Wedge Wednesday social v2", "Live"]);
+
+  // Delete needs an in-page confirmation (never window.confirm); backing out keeps the entry.
+  await page.locator("[data-testid=month-grid] button[data-bar^='entry:']").first().click();
+  await dialog().getByRole("button", { name: "Delete" }).click();
+  const confirm = dialog().getByRole("alertdialog");
+  assert.match(await confirm.innerText(), /Delete Wedge Wednesday social v2\?/);
+  await confirm.getByRole("button", { name: "Keep entry" }).click();
+  assert.equal((await (await fetch(`${SUPABASE}/__state`)).json()).calendar_entries.length, 1);
+  await dialog().getByRole("button", { name: "Delete" }).click();
+  await Promise.all([dialog().waitFor({ state: "detached" }), dialog().getByRole("button", { name: "Yes, delete" }).click()]);
+  await toast("Entry deleted").waitFor();
+  assert.equal(await page.locator("[data-testid=month-grid] button[data-bar^='entry:']").count(), 0);
+  assert.equal((await (await fetch(`${SUPABASE}/__state`)).json()).calendar_entries.length, 0);
+  page.removeAllListeners("dialog");
+});
+
+test("calendar: month navigation is linkable", async () => {
+  await page.goto(`${BASE}/calendar?month=2026-12`);
+  assert.equal(await page.getByTestId("month-title").innerText(), "December 2026");
+  await Promise.all([page.waitForURL(/month=2027-01/), page.getByRole("link", { name: "Next month" }).click()]);
+  assert.equal(await page.getByTestId("month-title").innerText(), "January 2027");
+  await Promise.all([page.waitForURL(/month=2026-12/), page.getByRole("link", { name: "Previous month" }).click()]);
+  await Promise.all([page.waitForURL(/month=2026-11/), page.getByRole("link", { name: "Previous month" }).click()]);
+  assert.equal(await page.getByTestId("month-title").innerText(), "November 2026");
+  // Leap-year February has 29 days in the grid.
+  await page.goto(`${BASE}/calendar?month=2028-02`);
+  assert.ok(await page.locator('[data-testid=month-grid] [data-day="2028-02-29"]').count());
+  assert.equal(await page.locator('[data-testid=month-grid] [data-day="2028-03-01"]').count(), 1, "trailing days of next month");
+  // Today returns to the current month; a bad value falls back to it.
+  await Promise.all([page.waitForURL(`${BASE}/calendar`), page.getByRole("link", { name: "Today", exact: true }).click()]);
+  assert.equal(await page.getByTestId("month-title").innerText(), monthTitle(isoInDays(0)));
+  await page.goto(`${BASE}/calendar?month=banana`);
+  assert.equal(await page.getByTestId("month-title").innerText(), monthTitle(isoInDays(0)));
+  // Channel filter keeps the month.
+  await page.goto(`${BASE}/calendar?month=2026-12`);
+  await Promise.all([
+    page.waitForURL(/month=2026-12&channel=Email/),
+    page.getByRole("list", { name: "Filter by channel" }).getByRole("link", { name: "Email" }).click(),
+  ]);
+});
+
+test("calendar: seeded month, up next on home, screenshots", async () => {
+  const seed = (title, channel, from, to, status = "Planned") => ({
+    title,
+    channel,
+    start_date: isoInDays(from),
+    end_date: to === undefined ? null : isoInDays(to),
+    status,
+    notes: null,
+  });
+  await fetch(`${SUPABASE}/__seed`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      table: "calendar_entries",
+      rows: [
+        seed("Fall TV flight", "TV ads", -6, -3, "Done"),
+        seed("Holiday email series", "Email", 1, 6),
+        seed("Google search always-on", "Google and search ads", 2, 20, "Live"),
+        seed("Wedge social burst", "Social ads", 5),
+        seed("Organic reels: Harry's tips", "Organic social", 5),
+        seed("Junior Sets TV flight", "TV ads", 8, 10),
+        seed("Gift guide promotion", "Other promotion", 14, 16),
+      ],
+    }),
+  });
+  const viewMonth = monthOf(isoInDays(7));
+  await page.goto(`${BASE}/calendar?month=${viewMonth}`);
+  await page.getByText("Holiday email series").first().waitFor();
+  assert.ok(await page.getByRole("list", { name: "Filter by channel" }).getByRole("link", { name: "Social ads" }).isVisible(), "legend");
+  // Channel filter narrows the grid.
+  await page.goto(`${BASE}/calendar?month=${viewMonth}&channel=Email`);
+  await page.getByText("Holiday email series").first().waitFor();
+  assert.equal(await page.locator("[data-testid=month-grid] [data-bar]").filter({ hasText: "Google search" }).count(), 0);
+  await page.goto(`${BASE}/calendar?month=${viewMonth}`);
+  await shot("calendar", { fullPage: true });
+  // Phones: agenda grouped by day, no sideways scroll, grid hidden.
+  await page.setViewportSize(MOBILE);
+  assert.ok(await page.getByTestId("agenda").isVisible());
+  assert.ok(!(await page.getByTestId("month-grid").isVisible()));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "calendar fits 390px");
+  assert.ok((await page.locator("[data-agenda-day]").count()) >= 3);
+  await page.setViewportSize(DESKTOP);
+  // Entry dialog screenshot (edit state), desktop and phone.
+  await page.getByTestId("month-grid").locator("button[data-bar^='entry:']", { hasText: "Holiday email series" }).first().click();
+  await dialog().getByLabel("Title").waitFor();
+  await shot("calendar-entry-dialog", { fullPage: false });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "dialog fits");
+  await page.keyboard.press("Escape");
+  await dialog().waitFor({ state: "detached" });
+
+  // Home: "Up next" lists the next 5 dated things across channels.
+  await page.goto(`${BASE}/`);
+  const upNext = page.getByTestId("up-next");
+  await upNext.waitFor();
+  assert.equal(await upNext.locator("ol > li").count(), 5);
+  assert.match(await upNext.locator("ol > li").first().innerText(), /Holiday email series/);
+  assert.match(await upNext.innerText(), /Google search always-on/);
+  assert.doesNotMatch(await upNext.innerText(), /Fall TV flight/, "past entries are not listed");
+  await shot("home");
+});
+
+test("calendar: a missing table shows a calm notice and the rest of the app keeps working", async () => {
+  const set = (missing) => fetch(`${SUPABASE}/__table?name=calendar_entries&missing=${missing}`, { method: "POST" });
+  await set(1);
+  try {
+    await page.goto(`${BASE}/calendar`);
+    const notice = page.getByTestId("calendar-missing");
+    await notice.waitFor();
+    assert.equal((await notice.innerText()).trim(), "Calendar isn't set up yet. Run migration 0002 in Supabase.");
+    assert.equal(await page.getByRole("button", { name: "New entry" }).count(), 0);
+    await shot("calendar-not-set-up");
+    await page.goto(`${BASE}/`);
+    const upNext = page.getByTestId("up-next");
+    await upNext.waitFor();
+    assert.match(await upNext.innerText(), /Calendar isn't set up yet\. Run migration 0002 in Supabase\./);
+    // Everything else on home still renders, and items still load.
+    assert.ok(await page.getByText("AI spend this month").isVisible());
+    assert.ok(await page.locator("section[aria-labelledby=next-h]").getByRole("link", { name: "Junior Sets Commercial" }).isVisible());
+    await page.goto(`${BASE}/items`);
+    await page.getByText("Wedge launch hero film").waitFor();
+  } finally {
+    await set(0);
+  }
+  await page.goto(`${BASE}/calendar`);
+  await page.getByTestId("month-title").waitFor();
+});
+
+test("item page: section nav order matches the page and links land on the sections", async () => {
+  await page.goto(itemUrls.hero);
+  const navLabels = await page.getByRole("navigation", { name: "Sections" }).getByRole("link").allInnerTexts();
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll("section[data-section]")].map((s) => s.querySelector("h2").textContent),
+  );
+  assert.deepEqual(navLabels, order, "nav order equals on-page order");
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Brand check" }).click();
+  await page.waitForTimeout(300);
+  const top = await page.evaluate(() => document.getElementById("brand-check").getBoundingClientRect().top);
+  assert.ok(top >= 0 && top < 900, `Brand check scrolled into view (top ${top})`);
+  assert.equal(await page.getByRole("navigation", { name: "Sections" }).locator('[aria-current="location"]').innerText(), "Brand check");
+});
+
+test("toasts sit clear of the tab bar and dismiss themselves", async () => {
+  await page.setViewportSize(MOBILE);
+  await page.goto(itemUrls.uni);
+  await page.locator('select[aria-label="Status"]').selectOption("Editing");
+  const t = page.locator("[data-toast]").first();
+  await t.waitFor();
+  const [toastBox, tabBox] = await Promise.all([t.boundingBox(), page.locator("nav[aria-label=Main]").last().boundingBox()]);
+  assert.ok(toastBox.y + toastBox.height <= tabBox.y, "toast does not overlap the tab bar");
+  await t.waitFor({ state: "detached", timeout: 8000 });
+  await page.setViewportSize(DESKTOP);
 });
 
 test("generate all sections", async () => {

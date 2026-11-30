@@ -9,8 +9,10 @@ import { formatDate, formatMinutes, relativeFromToday } from "@/lib/format";
 import { shotTotals } from "@/lib/shots";
 import type { MarketingItem } from "@/lib/types";
 import {
+  AlertIcon,
   ArrowLeftIcon,
   CalendarIcon,
+  CheckIcon,
   ChevronDownIcon,
   DownloadIcon,
   FilmIcon,
@@ -558,6 +560,29 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
             </div>
           </div>
         </div>
+        {item.brand_check ? (
+          <a
+            href="#brand-check"
+            data-testid="brand-summary"
+            className={`mt-5 flex items-center gap-3 rounded-md border px-4 py-2.5 text-sm ${
+              item.brand_check.verdict === "pass"
+                ? "border-ok-line bg-ok-soft text-ok"
+                : "border-warn-line bg-warn-soft text-warn"
+            }`}
+          >
+            {item.brand_check.verdict === "pass" ? <CheckIcon size={16} strokeWidth={2.2} /> : <AlertIcon size={16} strokeWidth={2} />}
+            <span className="flex-1 font-semibold">
+              {item.brand_check.verdict === "pass" ? "Passes the brand check" : "Flagged by the Brand Guardian"}
+              {item.brand_check.notes.length > 0 ? (
+                <span className="font-normal text-ink-2">
+                  {" "}
+                  · {item.brand_check.notes.length} {item.brand_check.notes.length === 1 ? "note" : "notes"}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-[0.8125rem] font-medium text-ink underline decoration-line-strong underline-offset-4">View details</span>
+          </a>
+        ) : null}
         {deep ? <p className="mt-2 text-right text-[0.8125rem] text-muted">Using Opus for the next generation.</p> : null}
         {genError?.scope === "all" ? (
           <div className="mt-5">
@@ -567,40 +592,6 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       </header>
 
       <SectionNav title={item.title} />
-
-      {/* ------------------------------------------------------------ Brand check (near the top) */}
-      <Section
-        id="brand-check"
-        title="Brand check"
-        meta="The Brand Guardian reviews the plan against the brand vision after every generation."
-        actions={
-          editing.brand_check ? (
-            <span className="pill">Editing</span>
-          ) : item.brand_check ? (
-            <button type="button" className="btn-ghost btn-sm" disabled={isBusy} onClick={() => startEdit("brand_check")}>
-              <PencilIcon size={15} />
-              Edit
-            </button>
-          ) : null
-        }
-      >
-        {notice ? (
-          <div className="mb-4">
-            <Banner tone="warn">{notice}</Banner>
-          </div>
-        ) : null}
-        {isBusy ? (
-          <Progress message="Brand Guardian is waiting to review the plan…" detail="It runs as soon as the Creative Director finishes." />
-        ) : editing.brand_check && item.brand_check ? (
-          <BrandCheckEditor initial={item.brand_check} onSave={save("brand_check")} onCancel={() => stopEdit("brand_check")} />
-        ) : item.brand_check ? (
-          <BrandCheckView check={item.brand_check} />
-        ) : (
-          <p className="rounded-lg border border-dashed border-line-strong px-5 py-5 text-sm text-muted">
-            No check yet. It runs automatically after each generation.
-          </p>
-        )}
-      </Section>
 
       {/* ------------------------------------------------------------ Concept */}
       <Section id="concept" index="01" title="Concept" actions={sectionActions("concept")}>
@@ -653,6 +644,41 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           <ShotListView shots={item.shot_list} />
         ) : (
           empty("shot_list", "Every setup with framing, talent, product, props, minutes and priority.", () => startEdit("shot_list"))
+        )}
+      </Section>
+
+      {/* ------------------------------------------------------------ Brand check (last, matching the section nav) */}
+      <Section
+        id="brand-check"
+        index="04"
+        title="Brand check"
+        meta="The Brand Guardian reviews the plan against the brand vision after every generation."
+        actions={
+          editing.brand_check ? (
+            <span className="pill">Editing</span>
+          ) : item.brand_check ? (
+            <button type="button" className="btn-ghost btn-sm" disabled={isBusy} onClick={() => startEdit("brand_check")}>
+              <PencilIcon size={15} />
+              Edit
+            </button>
+          ) : null
+        }
+      >
+        {notice ? (
+          <div className="mb-4">
+            <Banner tone="warn">{notice}</Banner>
+          </div>
+        ) : null}
+        {isBusy ? (
+          <Progress message="Brand Guardian is waiting to review the plan…" detail="It runs as soon as the Creative Director finishes." />
+        ) : editing.brand_check && item.brand_check ? (
+          <BrandCheckEditor initial={item.brand_check} onSave={save("brand_check")} onCancel={() => stopEdit("brand_check")} />
+        ) : item.brand_check ? (
+          <BrandCheckView check={item.brand_check} />
+        ) : (
+          <p className="rounded-lg border border-dashed border-line-strong px-5 py-5 text-sm text-muted">
+            No check yet. It runs automatically after each generation.
+          </p>
         )}
       </Section>
     </div>

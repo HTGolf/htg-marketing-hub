@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const TABLES = ["marketing_items", "brand_vision", "ai_usage", "settings"];
+const TABLES = ["marketing_items", "brand_vision", "ai_usage", "settings", "calendar_entries"];
 
 const b64 = (b) => Buffer.from(b).toString("base64url");
 
@@ -24,6 +24,10 @@ const CHECKS = {
     product_line: ["Wedges", "Junior Sets", "Gloves and Accessories", "HT University", "Brand"],
     status: ["Idea", "Planned", "Shooting", "Editing", "Live"],
   },
+  calendar_entries: {
+    channel: ["Social ads", "Google and search ads", "TV ads", "Email", "Organic social", "Other promotion"],
+    status: ["Planned", "Live", "Done"],
+  },
 };
 
 export function start({ port = 0, email, password, jwtSecret = crypto.randomBytes(32).toString("hex") } = {}) {
@@ -37,7 +41,10 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
     brand_vision: [{ id: true, content: readSeedBrandVision(), updated_at: now() }],
     ai_usage: [],
     settings: [{ id: true, monthly_cap_usd: 200 }],
+    calendar_entries: [],
   };
+  // Tables a test has made "missing" (as if their migration had not been run).
+  const missingTables = new Set();
   const refreshTokens = new Map(); // token -> session id
   const pkceCodes = new Map();
   const otpHashes = new Map(); // token_hash -> type
@@ -226,6 +233,12 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
         cache_write_tokens: 0, cost_usd: 0, created_at: t, ...row,
       };
     }
+    if (table === "calendar_entries") {
+      return {
+        id: crypto.randomUUID(), end_date: null, status: "Planned", notes: null, item_id: null,
+        created_by: claims.sub, created_at: t, updated_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -235,6 +248,13 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       if (!allowed.includes(row[col])) return `new row for relation "${table}" violates check constraint "${table}_${col}_check"`;
     }
     if (table === "marketing_items" && !row.title) return 'null value in column "title" violates not-null constraint';
+    if (table === "calendar_entries") {
+      if (!row.title) return 'null value in column "title" violates not-null constraint';
+      if (!row.start_date) return 'null value in column "start_date" violates not-null constraint';
+      if (row.end_date != null && row.end_date < row.start_date) {
+        return 'new row for relation "calendar_entries" violates check constraint "calendar_entries_check"';
+      }
+    }
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
     return null;
   }
@@ -243,6 +263,9 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
     const claims = bearerClaims(req);
     if (!claims || claims.role !== "authenticated") {
       return pgError(res, 401, "42501", "permission denied for table " + table);
+    }
+    if (missingTables.has(table)) {
+      return pgError(res, 404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
     }
     if (!TABLES.includes(table)) return pgError(res, 404, "42P01", `relation "public.${table}" does not exist`);
     const rows = db[table];
@@ -327,7 +350,7 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       }
       for (const row of hit) {
         Object.assign(row, patch);
-        if (table === "marketing_items" || table === "brand_vision") row.updated_at = now();
+        if (table === "marketing_items" || table === "brand_vision" || table === "calendar_entries") row.updated_at = now();
       }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
@@ -353,7 +376,23 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       if (p === "/__reset" && req.method === "POST") {
         db.marketing_items = [];
         db.ai_usage = [];
+        db.calendar_entries = [];
+        missingTables.clear();
         return send(res, 200, { ok: true });
+      }
+      // Test-only: /__table?name=calendar_entries&missing=1 hides a table; missing=0 brings it back.
+      if (p === "/__table" && req.method === "POST") {
+        const name = url.searchParams.get("name");
+        if (url.searchParams.get("missing") === "1") missingTables.add(name);
+        else missingTables.delete(name);
+        return send(res, 200, { ok: true, missing: [...missingTables] });
+      }
+      // Test-only: insert rows directly, bypassing auth: { table, rows: [...] }.
+      if (p === "/__seed" && req.method === "POST") {
+        const body = await readBody(req);
+        if (!db[body.table]) return send(res, 400, { message: "unknown table" });
+        for (const raw of body.rows ?? []) db[body.table].push(defaults(body.table, raw, { sub: userId }));
+        return send(res, 200, { ok: true, count: db[body.table].length });
       }
       if (p === "/__state" && req.method === "GET") return send(res, 200, db);
       if (p === "/__otp" && req.method === "POST") {

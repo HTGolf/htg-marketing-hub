@@ -7,8 +7,11 @@ import {
   PlusIcon,
 } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { ChannelDot, CHANNEL_STYLE } from "@/components/calendar/channel";
 import { StatusDot, StatusPill } from "@/components/ui/status";
 import { getSpendStatus } from "@/lib/ai/run";
+import { CALENDAR_SETUP_MESSAGE, entryToItem, monthKey, monthOf, shootsToItems, upNext } from "@/lib/calendar";
+import { loadEntries } from "@/lib/calendar-data";
 import { STATUSES, type Status } from "@/lib/constants";
 import {
   daysBetween,
@@ -50,7 +53,7 @@ export default async function HomePage() {
   const supabase = await createClient();
   const today = todayIso();
 
-  const [{ data: rows, error }, { data: upcoming }, spend] = await Promise.all([
+  const [{ data: rows, error }, { data: upcoming }, spend, calendar] = await Promise.all([
     supabase
       .from("marketing_items")
       .select("id,title,category,product_line,status,shoot_date,shoot_location,updated_at")
@@ -62,6 +65,7 @@ export default async function HomePage() {
       .order("shoot_date", { ascending: true })
       .limit(5),
     getSpendStatus(supabase).catch(() => null),
+    loadEntries(supabase),
   ]);
 
   const items = (rows ?? []) as Row[];
@@ -72,6 +76,11 @@ export default async function HomePage() {
   const later = shoots.slice(1);
   const recent = items.slice(0, 5);
   const pct = spend ? Math.min(100, (spend.spentUsd / Math.max(spend.capUsd, 0.01)) * 100) : 0;
+  const soon = upNext(
+    [...(calendar.ok ? calendar.entries.map(entryToItem) : []), ...shootsToItems(shoots)],
+    today,
+    5,
+  );
   const nextDays = next?.shoot_date ? daysBetween(today, next.shoot_date) : null;
 
   return (
@@ -159,6 +168,64 @@ export default async function HomePage() {
             </div>
           ) : null}
         </div>
+      </section>
+
+      {/* Up next: shoots and calendar entries across channels */}
+      <section aria-labelledby="soon-h" className="mt-12" data-testid="up-next">
+        <SectionHeading
+          id="soon-h"
+          title="Up next"
+          aside={
+            <Link href="/calendar" className="btn-link text-[0.8125rem]">
+              Open calendar
+            </Link>
+          }
+        />
+        {!calendar.ok && calendar.missing ? (
+          <Banner tone="info" role="status">
+            {CALENDAR_SETUP_MESSAGE}
+          </Banner>
+        ) : !calendar.ok ? (
+          <p className="text-sm text-muted">The calendar is unavailable right now.</p>
+        ) : soon.length === 0 ? (
+          <p className="text-sm text-muted">
+            Nothing dated coming up. Add a shoot date to an item or{" "}
+            <Link href="/calendar" className="btn-link">
+              plan something on the calendar
+            </Link>
+            .
+          </p>
+        ) : (
+          <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line lg:grid lg:auto-cols-fr lg:grid-flow-col lg:divide-x lg:divide-y-0">
+            {soon.map((it) => {
+              const when = it.start < today ? today : it.start;
+              const days = daysBetween(today, when);
+              const link =
+                it.kind === "shoot" ? `/items/${it.itemId}` : `/calendar?month=${monthKey(monthOf(when))}`;
+              return (
+                <li key={it.key} className="min-w-0">
+                  <Link
+                    href={link}
+                    className={`group flex h-full flex-col gap-1 border-l-[3px] bg-paper px-4 py-3.5 hover:bg-surface lg:px-5 lg:py-4 ${CHANNEL_STYLE[it.channel].rule}`}
+                  >
+                    <span className="text-[0.6875rem] font-semibold tracking-[0.1em] text-muted uppercase">
+                      {formatShortDate(when)}
+                      {it.end > it.start ? ` to ${formatShortDate(it.end)}` : ""}
+                      {days !== null ? <span className="font-medium tracking-normal normal-case"> · {relativeDays(days)}</span> : null}
+                    </span>
+                    <span className="truncate font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:underline-offset-4">
+                      {it.title}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
+                      <ChannelDot channel={it.channel} />
+                      <span className="truncate">{it.kind === "shoot" ? "Shoot" : it.channel}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </section>
 
       {/* Pipeline */}

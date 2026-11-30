@@ -24,7 +24,8 @@ export function useToast(): ToastApi {
   return ctx;
 }
 
-const DURATION: Record<Tone, number> = { success: 3500, info: 4500, error: 8000 };
+// Every toast dismisses itself. Errors stay a little longer; they are also shown inline next to the form.
+const DURATION: Record<Tone, number> = { success: 3000, info: 4000, error: 6000 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -65,7 +66,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4 lg:inset-x-auto lg:right-6 lg:bottom-6 lg:items-end"
+        // Top of the screen, clear of the bottom tab bar and of the primary actions at the foot of forms.
+        // Below the sticky mobile header on phones; centred over the content column on desktop.
+        className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+0.5rem)] z-50 flex flex-col items-center gap-2 px-4 lg:top-4 lg:left-64 lg:px-6"
       >
         {toasts.map((t) => (
           <div

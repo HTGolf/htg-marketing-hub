@@ -180,3 +180,13 @@ export const ChartIcon = (p: IconProps) => (
     <path d="M4 20h16M7 16v-4M11.5 16V8M16 16v-6" />
   </Base>
 );
+export const ChevronLeftIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Base>
+);
+export const ChevronRightIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m9 6 6 6-6 6" />
+  </Base>
+);
