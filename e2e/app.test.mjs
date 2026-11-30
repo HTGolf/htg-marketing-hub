@@ -37,7 +37,7 @@ const itemUrls = {};
 
 before(async () => {
   browser = await chromium.launch();
-  context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1, acceptDownloads: true });
+  context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: Number(process.env.E2E_SCALE ?? 1), acceptDownloads: true });
   page = await context.newPage();
   page.setDefaultTimeout(20000);
 });
@@ -147,6 +147,22 @@ test("sign in lands on home", async () => {
   assert.equal(new URL(page.url()).pathname, "/");
 });
 
+test("command field: Ctrl+K focuses it and Enter opens the assistant with the text", async () => {
+  await page.goto(`${BASE}/items`);
+  await page.keyboard.press("Control+K");
+  const field = page.getByRole("textbox", { name: "Ask the assistant or search" });
+  assert.ok(await field.evaluate((el) => el === document.activeElement), "focused by the shortcut");
+  await field.fill("Plan a bunker shot for the wedge film");
+  await Promise.all([page.waitForURL(/\/assistant/), field.press("Enter")]);
+  const composer = page.getByLabel("Message the assistant");
+  await page.waitForFunction(() => document.querySelector("#assistant-input")?.value === "Plan a bunker shot for the wedge film");
+  assert.equal(await composer.inputValue(), "Plan a bunker shot for the wedge film");
+  // A new chat, nothing sent yet, and the URL tidied so a reload does not refill it.
+  assert.equal((await page.getByTestId("chat-title").innerText()).trim(), "New chat");
+  assert.equal(await page.getByTestId("user-message").count(), 0);
+  await page.waitForURL(`${BASE}/assistant`);
+});
+
 // ---------- Performance (Shopify + Meta Ads) ----------
 // Expected answers are worked out here from e2e/metrics-fixture.mjs, without the app's own code.
 
@@ -235,15 +251,15 @@ test("performance: connected home shows the fixture's totals, deltas and top ad"
   assert.equal(await kpiDelta("conversion"), `up ${Math.abs((conv - convPrev) * 100).toFixed(1)} pts vs prior 30d`);
   assert.equal(await kpiValue("abandoned"), String(e.shop.abandoned));
   assert.equal(await kpiDelta("abandoned"), `up ${pctChange(e.shop.abandoned, e.shopPrev.abandoned)}% vs prior 30d`);
-  // Abandoned carts going up is bad: red. Sales going up is good: green.
-  assert.match(await kpi("abandoned").locator("[data-part=delta] .text-brand-strong").innerText(), /%/);
-  assert.match(await kpi("total-sales").locator("[data-part=delta] .text-ok").innerText(), /%/);
+  // Abandoned carts going up is bad: problem colour. Sales going up is good: green.
+  assert.match(await kpi("abandoned").locator("[data-part=delta] [data-tone=bad]").innerText(), /%/);
+  assert.match(await kpi("total-sales").locator("[data-part=delta] [data-tone=good]").innerText(), /%/);
 
   // Meta
   assert.equal(await kpiValue("ad-spend"), compactUsd(e.meta.spend));
   // Spend is neutral: grey either way.
-  assert.equal(await kpi("ad-spend").locator("[data-part=delta] .text-muted").first().isVisible(), true);
-  assert.equal(await kpi("ad-spend").locator("[data-part=delta] .text-ok, [data-part=delta] .text-brand-strong").count(), 0);
+  assert.equal(await kpi("ad-spend").locator("[data-part=delta] [data-tone=neutral]").first().isVisible(), true);
+  assert.equal(await kpi("ad-spend").locator("[data-part=delta] [data-tone=good], [data-part=delta] [data-tone=bad]").count(), 0);
   const cpc = e.meta.spend / e.meta.clicks;
   assert.equal(await kpiValue("cpc"), usd(cpc, 2));
   const roas = e.meta.value / e.meta.spend;
@@ -253,6 +269,11 @@ test("performance: connected home shows the fixture's totals, deltas and top ad"
   // The answer: Meta-attributed return per $1 against the $6 goal, and blended shown separately.
   assert.equal((await page.getByTestId("hero-roas").innerText()).trim(), usd(roas, 2));
   assert.equal((await page.getByTestId("goal-chip").innerText()).trim(), "Below goal");
+  // The gauge reads from the same numbers: its value, the $6 goal and the gap to it.
+  const gauge = page.getByTestId("hero-gauge");
+  assert.equal(Number(await gauge.getByRole("meter").getAttribute("aria-valuenow")).toFixed(2), roas.toFixed(2));
+  assert.equal(await gauge.getByRole("meter").getAttribute("aria-valuetext"), `${usd(roas, 2)} per $1, goal $6.00`);
+  assert.ok((await gauge.innerText()).includes(`−${usd(6 - roas, 2)}`), "gauge shows the gap to the goal");
   const blended = e.shop.sales / e.meta.spend;
   assert.equal((await page.getByTestId("hero-blended").locator("[data-part=value]").innerText()).trim(), usd(blended, 2));
   assert.match(await page.getByTestId("hero-facts").innerText(), new RegExp(`${compactUsd(e.meta.spend).replace("$", "\\$")} spent`));
@@ -300,7 +321,7 @@ test("performance: range control, tiny bases and today", async () => {
   assert.equal(await kpiValue("total-sales"), compactUsd(t.shop.sales));
   assert.match(await kpiDelta("total-sales"), /vs yesterday$/);
   // A running day is never coloured as good or bad.
-  assert.equal(await page.getByTestId("group-shopify").locator("[data-part=delta] .text-ok, [data-part=delta] .text-brand-strong").count(), 0);
+  assert.equal(await page.getByTestId("group-shopify").locator("[data-part=delta] [data-tone=good], [data-part=delta] [data-tone=bad]").count(), 0);
   await page.screenshot({ path: path.join(SHOTS, "home2-today-1440.png"), fullPage: false });
 });
 
@@ -881,7 +902,8 @@ test("set-password page renders for a signed-in user", async () => {
 
 test("sign out returns to login and locks the app", async () => {
   await page.goto(`${BASE}/`);
-  await Promise.all([page.waitForURL(`${BASE}/login`), page.click("button:text('Sign out')")]);
+  // Desktop: the icon rail's Sign out button (its tooltip is its name).
+  await Promise.all([page.waitForURL(`${BASE}/login`), page.getByRole("button", { name: "Sign out" }).click()]);
   await page.goto(`${BASE}/items`);
   assert.equal(new URL(page.url()).pathname, "/login");
 });

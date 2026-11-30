@@ -51,7 +51,7 @@ async function signIn(p, email, password) {
 
 before(async () => {
   browser = await chromium.launch();
-  context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1 });
+  context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: Number(process.env.E2E_SCALE ?? 1) });
   page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on("dialog", (d) => assert.fail(`unexpected browser dialog: ${d.message()}`));
