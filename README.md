@@ -1,0 +1,63 @@
+# HTG Marketing Hub
+
+Private, login-protected marketing workspace for Harry Taylor Golf (Phase 1). Team members log in, capture
+marketing ideas as items, and an AI Creative Director turns each idea into a concept, location options and a
+shot list. A Brand Guardian checks the result against the brand vision. Any item can be exported as a branded
+PDF brief to hand to a videographer.
+
+Stack: Next.js (App Router, TypeScript, Tailwind), Supabase (auth + Postgres), Anthropic Claude API
+(server-side only), `@react-pdf/renderer`.
+
+Phase 2 (sales and ads numbers) is not built yet; the Home page has a placeholder card.
+
+## Local setup
+
+```bash
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run dev                  # http://localhost:3000
+```
+
+Environment variables (never commit real values):
+
+| Name | Where to find it |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase dashboard, Project Settings, API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page (the anon/public key) |
+| `ANTHROPIC_API_KEY` | Anthropic Console. Server-side only, never exposed to the browser |
+
+The app builds and the checks run without any of these set.
+
+## Supabase setup
+
+1. Create a Supabase project.
+2. Open the SQL editor and run `supabase/migrations/0001_init.sql` (or `supabase db push` with the CLI). It
+   creates the tables, row level security (any signed-in user can read/write everything, anonymous users can do
+   nothing) and seeds the brand vision from `docs/advertising-brief.txt`.
+3. Authentication, Users: create each team member (Add user, with email and password, tick "Auto confirm").
+4. Authentication, Sign In / Providers (or Settings): turn OFF "Allow new users to sign up". The app has no
+   sign-up page and access is by invitation only.
+
+## Spend cap
+
+Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
+`settings.monthly_cap_usd` (default $200; change it on the Settings page). Each call records its tokens
+(including prompt-cache reads and writes) and computed cost. Model ids and per-million-token prices live in
+`src/lib/ai/models.ts`. Prompts live in `src/lib/ai/prompts/`.
+
+## Deploy to Vercel
+
+1. Push this repository to your Git host and import it in Vercel (framework preset: Next.js).
+2. Add the three environment variables above for Production (and Preview if you use it).
+3. Deploy. In Supabase, Authentication, URL Configuration, set the Site URL to your Vercel domain.
+
+The generate route sets `maxDuration = 300`; this needs a Vercel plan that allows long function durations.
+
+## Checks
+
+```bash
+npm run build
+npx tsc --noEmit
+npm run lint
+npm test
+```
