@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/newsreader/wght.css";
+import "@fontsource-variable/newsreader/wght-italic.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "HTG Marketing Hub",
+  title: { default: "HTG Marketing Hub", template: "%s · HTG Marketing Hub" },
   description: "Private marketing workspace for Harry Taylor Golf",
   robots: { index: false, follow: false },
 };
@@ -12,7 +15,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="min-h-full">{children}</body>
     </html>
   );
 }
