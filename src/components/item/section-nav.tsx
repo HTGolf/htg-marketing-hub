@@ -10,7 +10,7 @@ export const SECTION_LINKS = [
 ] as const;
 
 /** Sticky in-page navigation; highlights the section currently in view. */
-export function SectionNav({ title }: { title: string }) {
+export function SectionNav({ title, flagged = false }: { title: string; flagged?: boolean }) {
   const [active, setActive] = useState<string | null>(null);
   const [showTitle, setShowTitle] = useState(false);
 
@@ -19,7 +19,7 @@ export function SectionNav({ title }: { title: string }) {
     const update = () => {
       frame = 0;
       // The active section is the last one whose top has passed under the sticky bars.
-      const line = window.innerWidth >= 1024 ? 140 : 190;
+      const line = window.innerWidth >= 1024 ? 170 : 150;
       const tops = SECTION_LINKS.map((l) => ({
         id: l.id,
         top: document.getElementById(l.id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY,
@@ -51,27 +51,27 @@ export function SectionNav({ title }: { title: string }) {
   return (
     <nav
       aria-label="Sections"
-      className="sticky top-14 z-20 -mx-4 mt-10 border-b border-line bg-paper/95 px-4 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-12 lg:px-12"
+      className="glass-bar sticky top-14 z-20 -mx-4 mt-10 border-b border-line px-4 py-2.5 sm:-mx-6 sm:px-6 lg:top-16 lg:-mx-10 lg:px-10"
     >
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-5">
         {showTitle ? (
-          <p className="hidden max-w-[18rem] truncate font-serif text-[1.0625rem] text-ink lg:block">{title}</p>
+          <p className="hidden max-w-[18rem] animate-fade-in truncate text-[0.9375rem] font-semibold tracking-[-0.015em] text-fg lg:block">
+            {title}
+          </p>
         ) : null}
-        <ul className="grid flex-1 grid-cols-4 sm:flex sm:flex-none sm:gap-7">
-          {SECTION_LINKS.map((l) => (
-            <li key={l.id}>
+        <ul className="seg flex w-full justify-between overflow-x-auto [scrollbar-width:none] sm:w-auto sm:justify-start">
+          {SECTION_LINKS.map((l, i) => (
+            <li key={l.id} className="flex-1 sm:flex-none">
               <a
                 href={`#${l.id}`}
                 aria-current={active === l.id ? "location" : undefined}
-                className={`relative block py-3.5 text-center text-[0.8125rem] whitespace-nowrap transition-colors sm:text-left sm:text-sm ${
-                  active === l.id ? "font-semibold text-ink" : "text-muted hover:text-ink"
-                }`}
+                data-no={String(i + 1).padStart(2, "0")}
+                className="seg-item w-full px-2 text-[0.8125rem] sm:px-4 sm:text-sm sm:before:mr-0.5 sm:before:font-mono sm:before:text-[0.6875rem] sm:before:text-faint sm:before:content-[attr(data-no)] aria-[current=location]:before:text-brand-hi"
               >
                 {l.label}
-                <span
-                  aria-hidden
-                  className={`absolute inset-x-1 -bottom-px h-[2px] rounded-full sm:inset-x-0 ${active === l.id ? "bg-brand" : "bg-transparent"}`}
-                />
+                {l.id === "brand-check" && flagged ? (
+                  <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                ) : null}
               </a>
             </li>
           ))}

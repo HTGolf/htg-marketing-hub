@@ -47,7 +47,7 @@ function EditorFooter({
   extra?: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-6 -mx-1 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-paper/95 px-3 py-3 shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.25)] backdrop-blur lg:bottom-4">
+    <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 mt-6 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-surface-2 px-3 py-3 shadow-pop lg:bottom-4">
       <button type="button" className="btn-primary" disabled={pending} onClick={onSave}>
         {pending ? "Saving…" : "Save changes"}
       </button>
@@ -55,9 +55,9 @@ function EditorFooter({
         Cancel
       </button>
       <span className="text-[0.8125rem] text-muted">{dirty ? "Unsaved changes" : "No changes yet"}</span>
-      {extra ? <span className="ml-auto text-[0.8125rem] font-medium text-ink-2">{extra}</span> : null}
+      {extra ? <span className="ml-auto text-[0.8125rem] font-medium text-fg-2">{extra}</span> : null}
       {error ? (
-        <p role="alert" className="basis-full text-sm text-brand-strong">
+        <p role="alert" className="basis-full text-sm font-medium text-bad">
           {error}
         </p>
       ) : null}
@@ -152,7 +152,7 @@ export function LocationsEditor({ initial, onSave, onCancel }: EditorProps<Locat
               <p className="eyebrow">Option {i + 1}</p>
               <button
                 type="button"
-                className="btn-quiet btn-sm -mr-2 text-muted hover:text-brand-strong"
+                className="btn-quiet btn-sm -mr-2 text-muted hover:text-bad"
                 onClick={() => ed.setValue(ed.value.filter((_, idx) => idx !== i))}
                 aria-label={`Remove option ${i + 1}`}
               >
@@ -234,14 +234,14 @@ export function ShotListEditor({ initial, onSave, onCancel }: EditorProps<Shot[]
         {ed.value.map((shot, i) => (
           <li key={i} className="card p-4 sm:p-5" data-shot-editor>
             <div className="mb-4 flex items-center justify-between gap-3">
-              <p className="font-serif text-lg leading-none">
+              <p className="font-mono text-sm leading-none text-fg-2">
                 <span className="sr-only">Shot </span>
                 {String(shot.number).padStart(2, "0")}
               </p>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  className="btn-quiet btn-sm px-2"
+                  className="btn-quiet btn-sm min-w-10 px-2"
                   aria-label={`Move shot ${shot.number} up`}
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
@@ -250,7 +250,7 @@ export function ShotListEditor({ initial, onSave, onCancel }: EditorProps<Shot[]
                 </button>
                 <button
                   type="button"
-                  className="btn-quiet btn-sm px-2"
+                  className="btn-quiet btn-sm min-w-10 px-2"
                   aria-label={`Move shot ${shot.number} down`}
                   disabled={i === ed.value.length - 1}
                   onClick={() => move(i, 1)}
@@ -259,7 +259,7 @@ export function ShotListEditor({ initial, onSave, onCancel }: EditorProps<Shot[]
                 </button>
                 <button
                   type="button"
-                  className="btn-quiet btn-sm px-2 text-muted hover:text-brand-strong"
+                  className="btn-quiet btn-sm min-w-10 px-2 text-muted hover:text-bad"
                   aria-label={`Remove shot ${shot.number}`}
                   onClick={() => set(ed.value.filter((_, idx) => idx !== i))}
                 >
@@ -339,7 +339,7 @@ export function BrandCheckEditor({ initial, onSave, onCancel }: EditorProps<Bran
     <div>
       <fieldset className="mb-5">
         <legend className="label">Verdict</legend>
-        <div className="inline-flex rounded-md border border-line-strong p-0.5">
+        <div className="seg">
           {(
             [
               ["pass", "Pass"],
@@ -348,8 +348,8 @@ export function BrandCheckEditor({ initial, onSave, onCancel }: EditorProps<Bran
           ).map(([v, label]) => (
             <label
               key={v}
-              className={`cursor-pointer rounded-[5px] px-4 py-1.5 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${
-                ed.value.verdict === v ? "bg-ink text-paper" : "text-ink-2 hover:bg-surface"
+              className={`seg-item cursor-pointer px-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${
+                ed.value.verdict === v ? "is-on" : ""
               }`}
             >
               <input
@@ -372,7 +372,7 @@ export function BrandCheckEditor({ initial, onSave, onCancel }: EditorProps<Bran
               <p className="eyebrow">Note {i + 1}</p>
               <button
                 type="button"
-                className="btn-quiet btn-sm -mr-2 text-muted hover:text-brand-strong"
+                className="btn-quiet btn-sm -mr-2 text-muted hover:text-bad"
                 onClick={() => ed.setValue({ ...ed.value, notes: ed.value.notes.filter((_, idx) => idx !== i) })}
                 aria-label={`Remove note ${i + 1}`}
               >
