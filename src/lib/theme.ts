@@ -2,9 +2,15 @@
 // src/app/globals.css defines the same tokens for the web UI; keep them in sync.
 export const colors = {
   brand: "#BC133E",
-  ink: "#111111",
-  muted: "#5F6368",
-  line: "#E5E5E5",
-  surface: "#F7F7F7",
+  brandSoft: "#FBECF0",
+  ink: "#141414",
+  ink2: "#2E2E2C",
+  muted: "#5D5F63",
+  line: "#E6E3DE",
+  lineStrong: "#D3CFC8",
+  surface: "#F6F5F2",
+  warn: "#8A4B00",
+  warnSoft: "#FDF3E2",
+  warnLine: "#F0D3A4",
   white: "#FFFFFF",
 } as const;
