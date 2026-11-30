@@ -1,38 +1,37 @@
+import { Suspense } from "react";
+import { PageHeader } from "@/components/ui/page-header";
+import { FlashToast } from "@/components/ui/toast";
+import { formatTimestamp } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { saveBrandVision } from "./actions";
+import { BrandVision } from "./brand-vision";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Brand" };
 
 export default async function BrandPage({
   searchParams,
 }: {
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  const { saved, error } = await searchParams;
+  const { error } = await searchParams;
   const supabase = await createClient();
   const { data } = await supabase.from("brand_vision").select("content,updated_at").maybeSingle();
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Brand vision</h1>
-        <p className="text-sm text-muted">
-          Markdown. The Creative Director and Brand Guardian read this on every run, so edits take effect
-          immediately.
-          {data?.updated_at ? ` Last updated ${new Date(data.updated_at).toLocaleString("en-US")}.` : ""}
-        </p>
-      </div>
-      <form action={saveBrandVision} className="space-y-3">
-        <textarea
-          name="content"
-          aria-label="Brand vision markdown"
-          defaultValue={data?.content ?? ""}
-          rows={28}
-          className="field font-mono"
-        />
-        {error ? <p className="text-sm text-brand-strong">{error}</p> : null}
-        {saved ? <p className="text-sm text-ok">Saved.</p> : null}
-        <button className="btn-primary">Save brand vision</button>
-      </form>
+    <div>
+      <Suspense>
+        <FlashToast message="Brand vision saved" />
+      </Suspense>
+      <PageHeader
+        title="Brand vision"
+        description={
+          <>
+            The Creative Director and Brand Guardian read this on every run, so changes take effect on the next
+            generation.
+            {data?.updated_at ? <> Last updated {formatTimestamp(data.updated_at)}.</> : null}
+          </>
+        }
+      />
+      <BrandVision key={`${error ?? ""}|${data?.updated_at ?? ""}`} content={data?.content ?? ""} error={error} />
     </div>
   );
 }

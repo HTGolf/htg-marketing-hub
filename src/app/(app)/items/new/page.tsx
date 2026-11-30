@@ -1,5 +1,23 @@
+import Link from "next/link";
+import { ArrowLeftIcon } from "@/components/ui/icons";
+import { Banner, PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { CATEGORIES, PRODUCT_LINES } from "@/lib/constants";
 import { createItem } from "../actions";
+
+export const metadata = { title: "New item" };
+
+function Fieldset({ legend, hint, children }: { legend: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="grid gap-5 border-t border-line pt-7 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
+      <div>
+        <legend className="font-serif text-lg font-medium">{legend}</legend>
+        {hint ? <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{hint}</p> : null}
+      </div>
+      <div className="space-y-5">{children}</div>
+    </fieldset>
+  );
+}
 
 export default async function NewItemPage({
   searchParams,
@@ -8,79 +26,110 @@ export default async function NewItemPage({
 }) {
   const { error } = await searchParams;
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <h1 className="text-2xl font-bold">New item</h1>
-      <form action={createItem} className="card space-y-4">
+    <div className="max-w-4xl">
+      <Link href="/items" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <ArrowLeftIcon size={16} />
+        Items
+      </Link>
+      <PageHeader
+        title="New item"
+        description="Start with the idea. Once it is saved, Generate asks the Creative Director for a concept, three locations and a shot list."
+      />
+
+      <form action={createItem} className="space-y-8">
         {error ? (
-          <p role="alert" className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-strong">
+          <Banner tone="error" role="alert">
             {error}
-          </p>
+          </Banner>
         ) : null}
-        <div>
-          <label htmlFor="title" className="label">
-            Title
-          </label>
-          <input id="title" name="title" required className="field" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+
+        <Fieldset legend="The basics">
           <div>
-            <label htmlFor="category" className="label">
-              Category
+            <label htmlFor="title" className="label">
+              Title
             </label>
-            <select id="category" name="category" className="field" defaultValue="Commercial">
-              {CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+            <input id="title" name="title" required className="field" placeholder="Junior Sets Commercial" />
           </div>
-          <div>
-            <label htmlFor="product_line" className="label">
-              Product line
-            </label>
-            <select id="product_line" name="product_line" className="field" defaultValue="Wedges">
-              {PRODUCT_LINES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="category" className="label">
+                Category
+              </label>
+              <select id="category" name="category" className="field" defaultValue="Commercial">
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="product_line" className="label">
+                Product line
+              </label>
+              <select id="product_line" name="product_line" className="field" defaultValue="Wedges">
+                {PRODUCT_LINES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
-        <div>
-          <label htmlFor="idea" className="label">
-            Idea
-          </label>
-          <textarea id="idea" name="idea" rows={5} className="field" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        </Fieldset>
+
+        <Fieldset legend="The idea" hint="A few sentences is plenty. Say who it is for and what it should prove.">
           <div>
-            <label htmlFor="shoot_date" className="label">
-              Shoot date (optional)
+            <label htmlFor="idea" className="label">
+              Idea
             </label>
-            <input id="shoot_date" name="shoot_date" type="date" className="field" />
-          </div>
-          <div>
-            <label htmlFor="shoot_location" className="label">
-              Shoot location (optional)
-            </label>
-            <input
-              id="shoot_location"
-              name="shoot_location"
+            <textarea
+              id="idea"
+              name="idea"
+              rows={6}
               className="field"
-              placeholder="A venue the team already booked"
+              placeholder="Show the path from beginner to competitor, with fitting by height, strength and skill."
             />
           </div>
+        </Fieldset>
+
+        <Fieldset legend="The shoot" hint="Optional. A booked location becomes option one in the location plan.">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="shoot_date" className="label">
+                Shoot date
+              </label>
+              <input id="shoot_date" name="shoot_date" type="date" className="field" />
+            </div>
+            <div>
+              <label htmlFor="shoot_location" className="label">
+                Shoot location
+              </label>
+              <input
+                id="shoot_location"
+                name="shoot_location"
+                className="field"
+                placeholder="A venue the team already booked"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="deliverables" className="label">
+              Deliverables
+            </label>
+            <input
+              id="deliverables"
+              name="deliverables"
+              className="field"
+              placeholder="30s hero, 15s cutdown, vertical social"
+            />
+          </div>
+        </Fieldset>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-7 md:pl-[14.5rem]">
+          <SubmitButton className="btn-primary" pendingText="Creating…">
+            Create item
+          </SubmitButton>
+          <Link href="/items" className="btn-quiet">
+            Cancel
+          </Link>
         </div>
-        <div>
-          <label htmlFor="deliverables" className="label">
-            Deliverables (optional)
-          </label>
-          <input
-            id="deliverables"
-            name="deliverables"
-            className="field"
-            placeholder="30s hero, 15s cutdown, vertical social"
-          />
-        </div>
-        <button className="btn-primary">Create item</button>
       </form>
     </div>
   );
