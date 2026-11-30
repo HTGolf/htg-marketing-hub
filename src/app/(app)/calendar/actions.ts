@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CALENDAR_SETUP_MESSAGE, isMissingTableError } from "@/lib/calendar";
-import { calendarEntrySchema } from "@/lib/calendar-schema";
+import { saveCalendarEntry } from "@/lib/calendar-data";
 import { requireUser } from "@/lib/supabase/server";
 
 export interface EntryResult {
@@ -20,16 +20,8 @@ function refresh() {
 /** Creates an entry, or updates it when `id` is given. Validated with the same schema the dialog uses. */
 export async function saveEntry(input: unknown, id?: string): Promise<EntryResult> {
   const { supabase } = await requireUser();
-  const parsed = calendarEntrySchema.safeParse(input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { error: issue?.message ?? "Invalid entry", field: String(issue?.path[0] ?? "") };
-  }
-  if (id !== undefined && !z.guid().safeParse(id).success) return { error: "Unknown entry" };
-  const { error } = id
-    ? await supabase.from("calendar_entries").update(parsed.data).eq("id", id)
-    : await supabase.from("calendar_entries").insert(parsed.data);
-  if (error) return { error: isMissingTableError(error) ? CALENDAR_SETUP_MESSAGE : error.message };
+  const result = await saveCalendarEntry(supabase, input, id);
+  if (!result.ok) return { error: result.error, field: result.field };
   refresh();
   return {};
 }

@@ -33,7 +33,8 @@ export class AiApiError extends Error {
 }
 
 let client: Anthropic | null = null;
-function getClient(): Anthropic {
+/** The shared Claude client. Throws AiConfigError when the key is missing. */
+export function getClient(): Anthropic {
   if (!isAiConfigured()) {
     throw new AiConfigError(AI_NOT_CONNECTED_MESSAGE);
   }
@@ -53,6 +54,32 @@ export async function getSpendStatus(supabase: ServerSupabase): Promise<SpendCap
   const spent = (usage ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
   const cap = Number(settings?.monthly_cap_usd ?? 200);
   return evaluateSpendCap(spent, cap);
+}
+
+/** Records one call's tokens and cost in ai_usage. Logging failures never fail the call. */
+export async function recordUsage(
+  supabase: ServerSupabase,
+  args: { itemId: string | null; agent: string; model: ModelKey; usage: Partial<Anthropic.Usage> | null | undefined },
+): Promise<void> {
+  const cfg = MODELS[args.model];
+  const usage = args.usage ?? {};
+  const tokens = {
+    inputTokens: usage.input_tokens ?? 0,
+    outputTokens: usage.output_tokens ?? 0,
+    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+  };
+  const { error: insertError } = await supabase.from("ai_usage").insert({
+    item_id: args.itemId,
+    agent: args.agent,
+    model: cfg.id,
+    input_tokens: tokens.inputTokens,
+    output_tokens: tokens.outputTokens,
+    cache_read_tokens: tokens.cacheReadTokens,
+    cache_write_tokens: tokens.cacheWriteTokens,
+    cost_usd: computeCostUsd(tokens, cfg.pricing),
+  });
+  if (insertError) console.error("Failed to record AI usage", insertError.message);
 }
 
 export interface RunStructuredArgs<S extends z.ZodType> {
@@ -96,24 +123,7 @@ export async function runStructured<S extends z.ZodType>(
     throw new AiApiError(friendly);
   }
 
-  const usage = response.usage;
-  const tokens = {
-    inputTokens: usage.input_tokens ?? 0,
-    outputTokens: usage.output_tokens ?? 0,
-    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-  };
-  const { error: insertError } = await supabase.from("ai_usage").insert({
-    item_id: itemId,
-    agent,
-    model: cfg.id,
-    input_tokens: tokens.inputTokens,
-    output_tokens: tokens.outputTokens,
-    cache_read_tokens: tokens.cacheReadTokens,
-    cache_write_tokens: tokens.cacheWriteTokens,
-    cost_usd: computeCostUsd(tokens, cfg.pricing),
-  });
-  if (insertError) console.error("Failed to record AI usage", insertError.message);
+  await recordUsage(supabase, { itemId, agent, model, usage: response.usage });
 
   if (response.stop_reason === "refusal") {
     throw new Error("The model declined this request. Try rewording the idea or instruction.");
