@@ -5,6 +5,8 @@ import { Banner, PageHeader } from "@/components/ui/page-header";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { FlashToast } from "@/components/ui/toast";
 import { getSpendStatus, isAiConfigured } from "@/lib/ai/run";
+import { checkMeta, checkShopify } from "@/lib/metrics";
+import type { ConnectionStatus } from "@/lib/metrics/types";
 import { formatBudget, formatShortDate, formatUsd, nextMonthStart, todayIso } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { saveCap } from "./actions";
@@ -12,9 +14,9 @@ import { saveCap } from "./actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
 
-function Row({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
+function Row({ id, title, hint, children }: { id?: string; title: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="grid gap-5 border-t border-line py-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
+    <section id={id} className="grid gap-5 border-t border-line py-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
       <div>
         <h2 className="font-serif text-lg font-medium">{title}</h2>
         {hint ? <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{hint}</p> : null}
@@ -31,9 +33,11 @@ export default async function SettingsPage({
 }) {
   const { error } = await searchParams;
   const supabase = await createClient();
-  const [spend, { data: auth }] = await Promise.all([
+  const [spend, { data: auth }, shopify, meta] = await Promise.all([
     getSpendStatus(supabase).catch(() => null),
     supabase.auth.getUser(),
+    checkShopify(),
+    checkMeta(),
   ]);
   const aiReady = isAiConfigured();
   const today = todayIso();
@@ -109,6 +113,23 @@ export default async function SettingsPage({
         )}
       </Row>
 
+      <Row
+        id="connections"
+        title="Connections"
+        hint="Sales and ad numbers on Home. Keys are set as Vercel environment variables only and are never shown here."
+      >
+        <ul className="divide-y divide-line rounded-lg border border-line" data-testid="connections">
+          <Connection
+            name="Shopify"
+            status={shopify}
+            envNames={["SHOPIFY_STORE_DOMAIN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"]}
+            altEnv="Older store-admin apps can use SHOPIFY_ADMIN_TOKEN instead of the client ID and secret."
+          />
+          <Connection name="Meta Ads" status={meta} envNames={["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"]} />
+        </ul>
+        <p className="hint">Steps are in the README under &ldquo;Connecting Shopify and Meta&rdquo;. After changing a variable, redeploy.</p>
+      </Row>
+
       <Row title="Account">
         <p className="eyebrow">Signed in as</p>
         <p className="mt-1 text-[0.9375rem] text-ink">{auth.user?.email}</p>
@@ -120,5 +141,64 @@ export default async function SettingsPage({
         </form>
       </Row>
     </div>
+  );
+}
+
+function Connection({
+  name,
+  status,
+  envNames,
+  altEnv,
+}: {
+  name: string;
+  status: ConnectionStatus;
+  envNames: string[];
+  altEnv?: string;
+}) {
+  const chip =
+    status.status === "connected" ? (
+      <span className="pill border-ok-line bg-ok-soft text-ok">
+        <CheckIcon size={12} strokeWidth={2.4} />
+        Connected
+      </span>
+    ) : status.status === "error" ? (
+      <span className="pill border-brand-line bg-brand-soft text-brand-strong">Error</span>
+    ) : (
+      <span className="pill text-muted">Not connected</span>
+    );
+  return (
+    <li className="px-4 py-4" data-testid={`connection-${status.source}`}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-medium text-ink">{name}</p>
+        {chip}
+      </div>
+      {status.status === "connected" ? (
+        <p className="mt-1 text-[0.8125rem] text-muted">
+          {status.detail}
+          {status.auth ? ` · ${status.auth}` : ""}
+        </p>
+      ) : status.status === "error" ? (
+        <p className="mt-1 text-[0.8125rem] text-brand-strong">{status.message}</p>
+      ) : null}
+      {status.status !== "connected" ? (
+        <div className="mt-3">
+          <p className="text-[0.75rem] text-muted">{status.status === "not_connected" ? "Add in Vercel:" : "Check in Vercel:"}</p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {envNames.map((n) => (
+              <li key={n}>
+                <code
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[0.75rem] ${
+                    status.missing?.includes(n) ? "border-warn-line bg-warn-soft text-warn" : "border-line bg-surface text-ink-2"
+                  }`}
+                >
+                  {n}
+                </code>
+              </li>
+            ))}
+          </ul>
+          {altEnv ? <p className="mt-2 text-[0.75rem] text-muted">{altEnv}</p> : null}
+        </div>
+      ) : null}
+    </li>
   );
 }

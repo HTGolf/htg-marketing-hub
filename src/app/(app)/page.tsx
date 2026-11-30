@@ -1,11 +1,8 @@
 import Link from "next/link";
-import {
-  ArrowRightIcon,
-  CalendarIcon,
-  ChartIcon,
-  PinIcon,
-  PlusIcon,
-} from "@/components/ui/icons";
+import { Suspense } from "react";
+import { Performance, PerformanceSkeleton, UpdatedPill } from "@/components/metrics/performance";
+import { RangeControl } from "@/components/metrics/range-control";
+import { ArrowRightIcon, CalendarIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { ChannelDot, CHANNEL_STYLE } from "@/components/calendar/channel";
 import { StatusDot, StatusPill } from "@/components/ui/status";
@@ -13,6 +10,7 @@ import { getSpendStatus } from "@/lib/ai/run";
 import { CALENDAR_SETUP_MESSAGE, entryToItem, monthKey, monthOf, shootsToItems, upNext } from "@/lib/calendar";
 import { loadEntries } from "@/lib/calendar-data";
 import { STATUSES, type Status } from "@/lib/constants";
+import { metricsToday, parseRange } from "@/lib/metrics/range";
 import {
   daysBetween,
   formatBudget,
@@ -39,17 +37,9 @@ interface Row {
   updated_at: string;
 }
 
-const PERFORMANCE: { label: string; source: string }[] = [
-  { label: "Total sales", source: "Shopify" },
-  { label: "Visitors", source: "Shopify" },
-  { label: "Conversion rate", source: "Shopify" },
-  { label: "CPC", source: "Meta Ads" },
-  { label: "ROAS", source: "Meta Ads" },
-  { label: "Spend to revenue", source: "Shopify + Meta Ads" },
-  { label: "Top performing ad", source: "Meta Ads" },
-];
-
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ range?: string | string[] }> }) {
+  const range = parseRange((await searchParams).range);
+  const metricsDay = metricsToday();
   const supabase = await createClient();
   const today = todayIso();
 
@@ -85,7 +75,25 @@ export default async function HomePage() {
 
   return (
     <div>
-      <PageHeader eyebrow={formatLongDay(today)} title="Home" />
+      <PageHeader
+        eyebrow={formatLongDay(today)}
+        title="Home"
+        actions={
+          <>
+            <RangeControl value={range} />
+            <Suspense fallback={null}>
+              <UpdatedPill range={range} today={metricsDay} />
+            </Suspense>
+          </>
+        }
+      />
+
+      {/* Performance: is our ad money turning into sales, and what is driving it? */}
+      <section aria-label="Performance" className="mb-12">
+        <Suspense key={range} fallback={<PerformanceSkeleton />}>
+          <Performance range={range} today={metricsDay} />
+        </Suspense>
+      </section>
 
       {error ? (
         <div className="mb-6">
@@ -377,33 +385,6 @@ export default async function HomePage() {
         </div>
       </div>
 
-      {/* Performance: Phase 2 placeholders, no numbers until real data is connected */}
-      <section aria-labelledby="perf-h" className="mt-14">
-        <SectionHeading id="perf-h" title="Performance" aside={<span className="pill">Phase 2</span>} />
-        <p className="mb-5 max-w-2xl text-sm leading-relaxed text-muted">
-          Sales and ad numbers appear here once Shopify and Meta Ads are connected. Nothing on this page is estimated.
-        </p>
-        <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4">
-          {PERFORMANCE.map((m, i) => (
-            <li
-              key={m.label}
-              className={`flex min-h-32 flex-col bg-paper p-4 sm:p-5 ${i === PERFORMANCE.length - 1 ? "col-span-2" : ""}`}
-            >
-              <span className="flex items-center justify-between gap-2">
-                <span className="text-[0.8125rem] font-medium text-ink">{m.label}</span>
-                <ChartIcon size={16} className="text-line-strong" />
-              </span>
-              <span className="mt-3 font-serif text-[1.75rem] leading-none text-line-strong" aria-label="No data yet">
-                —
-              </span>
-              <span className="mt-auto pt-4 text-[0.75rem] leading-snug text-muted">
-                <span className="block">Needs {m.source}</span>
-                <span className="block">Phase 2</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }
