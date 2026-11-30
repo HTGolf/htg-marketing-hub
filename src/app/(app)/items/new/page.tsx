@@ -25,6 +25,10 @@ export default async function NewItemPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  // Title problems are shown on the field itself; anything else goes in the banner.
+  const titleError = error && /title/i.test(error) ? error : null;
+  const formError = error && !titleError ? error : null;
+  const optional = <span className="label-note">(optional)</span>;
   return (
     <div className="max-w-4xl">
       <Link href="/items" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
@@ -37,18 +41,32 @@ export default async function NewItemPage({
       />
 
       <form action={createItem} className="space-y-8">
-        {error ? (
+        {formError ? (
           <Banner tone="error" role="alert">
-            {error}
+            {formError}
           </Banner>
         ) : null}
 
-        <Fieldset legend="The basics">
+        <Fieldset legend="The basics" hint="The title is how the team finds it later.">
           <div>
             <label htmlFor="title" className="label">
               Title
             </label>
-            <input id="title" name="title" required className="field" placeholder="Junior Sets Commercial" />
+            <input
+              id="title"
+              name="title"
+              required
+              autoFocus={Boolean(titleError)}
+              className="field"
+              placeholder="Junior Sets Commercial"
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? "title-err" : undefined}
+            />
+            {titleError ? (
+              <p id="title-err" role="alert" className="field-error">
+                {titleError}
+              </p>
+            ) : null}
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
@@ -77,7 +95,7 @@ export default async function NewItemPage({
         <Fieldset legend="The idea" hint="A few sentences is plenty. Say who it is for and what it should prove.">
           <div>
             <label htmlFor="idea" className="label">
-              Idea
+              Idea {optional}
             </label>
             <textarea
               id="idea"
@@ -89,17 +107,17 @@ export default async function NewItemPage({
           </div>
         </Fieldset>
 
-        <Fieldset legend="The shoot" hint="Optional. A booked location becomes option one in the location plan.">
+        <Fieldset legend="The shoot" hint="A booked location becomes option one in the location plan.">
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="shoot_date" className="label">
-                Shoot date
+                Shoot date {optional}
               </label>
               <input id="shoot_date" name="shoot_date" type="date" className="field" />
             </div>
             <div>
               <label htmlFor="shoot_location" className="label">
-                Shoot location
+                Shoot location {optional}
               </label>
               <input
                 id="shoot_location"
@@ -111,7 +129,7 @@ export default async function NewItemPage({
           </div>
           <div>
             <label htmlFor="deliverables" className="label">
-              Deliverables
+              Deliverables {optional}
             </label>
             <input
               id="deliverables"

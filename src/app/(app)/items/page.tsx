@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader } from "@/components/ui/page-header";
-import { SectionMarks, StatusDot, StatusPill } from "@/components/ui/status";
+import { PlanProgress, StatusDot, StatusPill } from "@/components/ui/status";
 import { CATEGORIES, PRODUCT_LINES, STATUSES, type Status } from "@/lib/constants";
 import { formatDate, relativeFromToday, todayIso } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -66,7 +66,7 @@ function ChipGroup({
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
       <p className="eyebrow w-28 shrink-0 sm:pt-2">{label}</p>
-      <ul className="flex flex-wrap gap-2" aria-label={`Filter by ${label.toLowerCase()}`}>
+      <ul className="chip-rail" aria-label={`Filter by ${label.toLowerCase()}`}>
         {chip("All", undefined, !current)}
         {options.map((o) =>
           chip(o, current === o ? undefined : o, current === o, name === "status" ? (o as Status) : undefined),
@@ -144,63 +144,65 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               </Link>
             ) : null}
           </div>
-          <div className="hidden grid-cols-[minmax(0,1fr)_11rem_7rem_7.5rem] gap-6 border-b border-line px-4 pb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase md:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_9.5rem_12rem_7rem] gap-6 border-b border-line px-4 pb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase md:grid">
             <span>Item</span>
             <span>Shoot</span>
-            <span>Sections</span>
+            <span>Plan</span>
             <span>Status</span>
           </div>
           <ul id="items-list" className="divide-y divide-line border-b border-line">
-            {items.map((i) => (
-              <li key={i.id}>
-                <Link
-                  href={`/items/${i.id}`}
-                  className="group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 px-1 py-4 hover:bg-surface md:grid-cols-[minmax(0,1fr)_11rem_7rem_7.5rem] md:items-center md:gap-6 md:px-4"
-                >
-                  <span className="min-w-0">
-                    <span className="block font-serif text-[1.1875rem] leading-snug font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:decoration-1 group-hover:underline-offset-4">
-                      {i.title}
+            {items.map((i) => {
+              const plan = {
+                concept: Boolean(i.concept),
+                locations: Boolean(i.locations),
+                shots: Boolean(i.shot_list),
+                check: Boolean(i.brand_check),
+                flagged: (i.brand_check as { verdict?: string } | null)?.verdict === "flag",
+              };
+              const past = Boolean(i.shoot_date && i.shoot_date < today);
+              return (
+                <li key={i.id}>
+                  <Link
+                    href={`/items/${i.id}`}
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2.5 px-1 py-4 transition-colors hover:bg-surface md:grid-cols-[minmax(0,1fr)_9.5rem_12rem_7rem] md:items-center md:gap-6 md:px-4"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-serif text-[1.1875rem] leading-snug font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:decoration-1 group-hover:underline-offset-4">
+                        {i.title}
+                      </span>
+                      <span className="mt-1 block text-[0.8125rem] text-muted">
+                        {i.category} · {i.product_line}
+                      </span>
                     </span>
-                    <span className="mt-1 block text-[0.8125rem] text-muted">
-                      {i.category} · {i.product_line}
+                    <span className="col-start-2 row-start-1 self-start md:col-start-4 md:self-center">
+                      <StatusPill status={i.status} />
                     </span>
-                  </span>
-                  <span className="col-start-2 row-start-1 self-start md:col-start-4 md:self-center">
-                    <StatusPill status={i.status} />
-                  </span>
-                  <span className="col-span-2 flex items-center gap-2 text-[0.8125rem] md:col-span-1 md:col-start-2 md:row-start-1 md:block">
-                    {i.shoot_date ? (
-                      <>
-                        <CalendarIcon size={14} className="text-muted md:hidden" />
-                        <span className="text-ink-2">{formatDate(i.shoot_date)}</span>
-                        <span className="text-muted md:mt-0.5 md:block">
-                          <span className="md:hidden">· </span>
-                          {relativeFromToday(today, i.shoot_date)}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted">No shoot date</span>
-                    )}
-                    <span className="ml-auto md:hidden">
-                      <SectionMarks
-                        concept={Boolean(i.concept)}
-                        locations={Boolean(i.locations)}
-                        shots={Boolean(i.shot_list)}
-                        check={Boolean(i.brand_check)}
-                      />
+                    <span className="col-span-2 flex items-center gap-2 text-[0.8125rem] tabular-nums md:col-span-1 md:col-start-2 md:row-start-1 md:block">
+                      {i.shoot_date ? (
+                        <>
+                          <CalendarIcon size={14} className="text-muted md:hidden" />
+                          <span className={`whitespace-nowrap ${past ? "text-muted" : "font-medium text-ink"}`}>
+                            {formatDate(i.shoot_date)}
+                          </span>
+                          <span className="whitespace-nowrap text-muted md:mt-0.5 md:block">
+                            <span className="md:hidden">· </span>
+                            {relativeFromToday(today, i.shoot_date)}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted">No shoot date</span>
+                      )}
+                      <span className="ml-auto md:hidden">
+                        <PlanProgress {...plan} compact />
+                      </span>
                     </span>
-                  </span>
-                  <span className="hidden md:col-start-3 md:row-start-1 md:block">
-                    <SectionMarks
-                      concept={Boolean(i.concept)}
-                      locations={Boolean(i.locations)}
-                      shots={Boolean(i.shot_list)}
-                      check={Boolean(i.brand_check)}
-                    />
-                  </span>
-                </Link>
-              </li>
-            ))}
+                    <span className="hidden md:col-start-3 md:row-start-1 md:block">
+                      <PlanProgress {...plan} />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : filtered ? (

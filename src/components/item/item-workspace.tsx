@@ -14,6 +14,8 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
   DownloadIcon,
   FilmIcon,
   PencilIcon,
@@ -485,12 +487,12 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           />
         ) : (
           <div className="mt-7 flex flex-col gap-4 border-y border-line py-5 md:flex-row md:items-start md:justify-between">
-            <dl className="grid flex-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+            <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4 lg:gap-x-8">
               <Fact icon={<CalendarIcon size={17} />} label="Shoot date">
                 {item.shoot_date ? (
                   <>
                     {formatDate(item.shoot_date)}
-                    {relative ? <span className="ml-2 text-[0.8125rem] font-medium text-brand-strong">{relative}</span> : null}
+                    {relative ? <span className="mt-0.5 block text-[0.8125rem] text-muted">{relative}</span> : null}
                   </>
                 ) : (
                   <span className="text-muted">Not set</span>
@@ -501,6 +503,18 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
               </Fact>
               <Fact icon={<FilmIcon size={17} />} label="Deliverables">
                 {item.deliverables || <span className="text-muted">Not set</span>}
+              </Fact>
+              <Fact icon={<ClockIcon size={17} />} label="Shoot time">
+                {item.shot_list?.length ? (
+                  <a href="#shot-list" className="block tabular-nums hover:underline hover:decoration-line-strong hover:underline-offset-4">
+                    {formatMinutes(totals.total)}
+                    <span className="mt-0.5 block text-[0.8125rem] text-muted">
+                      {formatMinutes(totals.must)} must-have
+                    </span>
+                  </a>
+                ) : (
+                  <span className="text-muted">No shot list yet</span>
+                )}
               </Fact>
             </dl>
             <button type="button" className="btn-quiet btn-sm -ml-3 self-start md:ml-0" onClick={() => setDetailsOpen(true)}>
@@ -564,23 +578,26 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           <a
             href="#brand-check"
             data-testid="brand-summary"
-            className={`mt-5 flex items-center gap-3 rounded-md border px-4 py-2.5 text-sm ${
+            className={`group mt-5 flex items-center gap-3 rounded-md border px-4 py-2.5 text-sm transition-colors ${
               item.brand_check.verdict === "pass"
                 ? "border-ok-line bg-ok-soft text-ok"
                 : "border-warn-line bg-warn-soft text-warn"
             }`}
           >
             {item.brand_check.verdict === "pass" ? <CheckIcon size={16} strokeWidth={2.2} /> : <AlertIcon size={16} strokeWidth={2} />}
-            <span className="flex-1 font-semibold">
+            <span className="min-w-0 flex-1 font-semibold">
               {item.brand_check.verdict === "pass" ? "Passes the brand check" : "Flagged by the Brand Guardian"}
               {item.brand_check.notes.length > 0 ? (
-                <span className="font-normal text-ink-2">
+                <span className="font-normal whitespace-nowrap text-ink-2">
                   {" "}
                   · {item.brand_check.notes.length} {item.brand_check.notes.length === 1 ? "note" : "notes"}
                 </span>
               ) : null}
             </span>
-            <span className="text-[0.8125rem] font-medium text-ink underline decoration-line-strong underline-offset-4">View details</span>
+            <span className="hidden text-[0.8125rem] font-medium text-ink underline decoration-line-strong underline-offset-4 group-hover:decoration-ink sm:inline">
+              View details
+            </span>
+            <ChevronRightIcon size={16} className="shrink-0 text-ink-2 sm:hidden" />
           </a>
         ) : null}
         {deep ? <p className="mt-2 text-right text-[0.8125rem] text-muted">Using Opus for the next generation.</p> : null}

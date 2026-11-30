@@ -96,13 +96,15 @@ export function CalendarBoard({
       />
 
       {/* Month controls */}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line py-4">
-        <div className="flex items-center gap-3">
-          <h2 className="font-serif text-[1.5rem] leading-none font-medium sm:text-[1.75rem]" aria-live="polite" data-testid="month-title">
-            {monthLabel(ym)}
-          </h2>
-        </div>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-3 border-t border-line py-4">
+        <h2
+          className="min-w-0 font-serif text-[1.375rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]"
+          aria-live="polite"
+          data-testid="month-title"
+        >
+          {monthLabel(ym)}
+        </h2>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href={href(prev, channel)}
             aria-label="Previous month"
@@ -110,7 +112,11 @@ export function CalendarBoard({
           >
             <ChevronLeftIcon size={18} />
           </Link>
-          <Link href={href(null, channel)} aria-current={isCurrentMonth ? "date" : undefined} className="btn-ghost">
+          <Link
+            href={href(null, channel)}
+            aria-current={isCurrentMonth ? "date" : undefined}
+            className="btn-ghost px-3 sm:px-4 aria-[current=date]:bg-surface"
+          >
             Today
           </Link>
           <Link href={href(next, channel)} aria-label="Next month" className="btn-ghost h-10 w-10 !px-0">
@@ -121,7 +127,7 @@ export function CalendarBoard({
 
       {/* Channel chips double as the colour legend */}
       <div className="border-y border-line py-4">
-        <ul className="flex flex-wrap gap-2" aria-label="Filter by channel">
+        <ul className="chip-rail" aria-label="Filter by channel">
           {[null, ...CHANNEL_FILTERS].map((c) => {
             const active = (c ?? null) === channel;
             return (
@@ -143,13 +149,14 @@ export function CalendarBoard({
           })}
         </ul>
         <p className="mt-3 text-[0.75rem] text-muted">
-          The dot or left rule shows the channel. Select one to show only that channel.
+          Colour shows the channel. Pick one to see only that channel.
         </p>
       </div>
 
       <p className="mt-4 mb-3 text-[0.8125rem] text-muted" data-testid="month-count">
         {count === 0 ? "Nothing scheduled" : `${count} ${count === 1 ? "thing" : "things"} scheduled`} in {monthLabel(ym)}
         {channel ? ` · ${channel === "Shoot" ? "Shoots" : channel}` : ""}
+        <span className="hidden lg:inline"> · Click a day to add an entry.</span>
       </p>
 
       {/* Desktop: month grid */}
@@ -252,7 +259,7 @@ function WeekRow({
   return (
     <div
       className={`grid min-h-[7rem] grid-cols-7 gap-y-0.5 pb-2 ${first ? "" : "border-t border-line"}`}
-      style={{ gridTemplateRows: `2.25rem repeat(${Math.max(lanes, 1)}, 1.625rem)` }}
+      style={{ gridTemplateRows: `2.25rem repeat(${Math.max(lanes, 1)}, 1.625rem) minmax(0, 1fr)` }}
       data-week={week[0]}
     >
       {week.map((day, i) => {
@@ -269,7 +276,7 @@ function WeekRow({
             className={`group relative -mb-2 flex items-start justify-start px-3 pt-2 text-left transition-colors hover:bg-surface ${
               i > 0 ? "border-l border-line" : ""
             } ${outside ? "bg-surface/60" : ""}`}
-            style={{ gridColumn: i + 1, gridRow: `1 / span ${Math.max(lanes, 1) + 1}` }}
+            style={{ gridColumn: i + 1, gridRow: "1 / -1" }}
           >
             <span
               className={`flex h-6 min-w-6 items-center justify-center rounded-full text-[0.8125rem] tabular-nums ${
@@ -298,10 +305,10 @@ function Bar({ bar, onOpen }: { bar: WeekBar; onOpen: (item: CalItem) => void })
     bar.continuesBefore ? "ml-0 rounded-l-none pl-2" : "ml-1 rounded-l-[3px] pl-2",
     bar.continuesAfter ? "mr-0 rounded-r-none" : "mr-1 rounded-r-[3px]",
     shoot
-      ? "bg-brand pr-2 text-paper hover:bg-brand-strong"
-      : `${bar.continuesBefore ? "" : `border-l-[3px] ${CHANNEL_STYLE[item.channel].rule} pl-1.5`} bg-surface-2 pr-2 ${
-          done ? "text-muted" : "text-ink"
-        } hover:bg-line`,
+      ? `${CHANNEL_STYLE.Shoot.bar} pr-2`
+      : `${bar.continuesBefore ? "border-l-2 border-dotted" : "border-l-[3px]"} ${CHANNEL_STYLE[item.channel].rule} ${
+          CHANNEL_STYLE[item.channel].bar
+        } pl-1.5 pr-2 ${done ? "text-muted" : "text-ink"}`,
   ].join(" ");
   const style = { gridColumn: `${bar.colStart} / ${bar.colEnd + 1}`, gridRow: bar.lane + 2 };
   const label = describe(item);
@@ -346,7 +353,7 @@ function AgendaRow({ item, onOpen }: { item: CalItem; onOpen: (item: CalItem) =>
           {item.status ? <span>· {item.status}</span> : null}
         </span>
       </span>
-      {shoot ? <FilmIcon size={16} className="mt-0.5 shrink-0 text-brand" /> : null}
+      {shoot ? <FilmIcon size={16} className="mt-0.5 shrink-0 text-ink" /> : null}
     </>
   );
   return shoot ? (
