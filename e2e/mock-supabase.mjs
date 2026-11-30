@@ -7,7 +7,17 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const TABLES = ["marketing_items", "brand_vision", "ai_usage", "settings", "calendar_entries"];
+const TABLES = [
+  "marketing_items",
+  "brand_vision",
+  "ai_usage",
+  "settings",
+  "calendar_entries",
+  "assistant_conversations",
+  "assistant_messages",
+];
+// Row level security from migration 0003: these rows are visible to and writable by their owner only.
+const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
 
 const b64 = (b) => Buffer.from(b).toString("base64url");
 
@@ -28,13 +38,20 @@ const CHECKS = {
     channel: ["Social ads", "Google and search ads", "TV ads", "Email", "Organic social", "Other promotion"],
     status: ["Planned", "Live", "Done"],
   },
+  assistant_messages: {
+    role: ["user", "assistant", "tool_result"],
+  },
 };
+const CALL_STATUSES = [null, "auto", "pending", "approved", "declined", "skipped", "failed"];
 
-export function start({ port = 0, email, password, jwtSecret = crypto.randomBytes(32).toString("hex") } = {}) {
+/** `others` adds more sign-in accounts ({ email, password }), e.g. a second teammate. */
+export function start({ port = 0, email, password, others = [], jwtSecret = crypto.randomBytes(32).toString("hex") } = {}) {
   if (!email || !password) throw new Error("mock-supabase needs email and password");
-  const userId = crypto.randomUUID();
-  let currentPassword = password;
+  const users = [{ email, password }, ...others].map((u) => ({ id: crypto.randomUUID(), email: u.email, password: u.password }));
+  const userId = users[0].id;
+  const userById = (id) => users.find((u) => u.id === id);
   const now = () => new Date().toISOString();
+  let messageSeq = 0;
 
   const db = {
     marketing_items: [],
@@ -42,6 +59,8 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
     ai_usage: [],
     settings: [{ id: true, monthly_cap_usd: 200 }],
     calendar_entries: [],
+    assistant_conversations: [],
+    assistant_messages: [],
   };
   // Tables a test has made "missing" (as if their migration had not been run).
   const missingTables = new Set();
@@ -49,11 +68,11 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
   const pkceCodes = new Map();
   const otpHashes = new Map(); // token_hash -> type
 
-  const userObj = () => ({
-    id: userId,
+  const userObj = (user = users[0]) => ({
+    id: user.id,
     aud: "authenticated",
     role: "authenticated",
-    email,
+    email: user.email,
     email_confirmed_at: "2026-01-01T00:00:00Z",
     phone: "",
     confirmed_at: "2026-01-01T00:00:00Z",
@@ -80,15 +99,15 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
     if (claims.exp < Date.now() / 1000) return null;
     return claims;
   }
-  function newSession() {
+  function newSession(user = users[0]) {
     const iat = Math.floor(Date.now() / 1000);
     const expiresIn = 3600;
     const sessionId = crypto.randomUUID();
     const access = sign({
       iss: "mock-supabase/auth/v1",
       aud: "authenticated",
-      sub: userId,
-      email,
+      sub: user.id,
+      email: user.email,
       role: "authenticated",
       aal: "aal1",
       amr: [{ method: "password", timestamp: iat }],
@@ -97,14 +116,14 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       exp: iat + expiresIn,
     });
     const refresh = crypto.randomBytes(9).toString("base64url");
-    refreshTokens.set(refresh, sessionId);
+    refreshTokens.set(refresh, user.id);
     return {
       access_token: access,
       token_type: "bearer",
       expires_in: expiresIn,
       expires_at: iat + expiresIn,
       refresh_token: refresh,
-      user: userObj(),
+      user: userObj(user),
     };
   }
 
@@ -140,16 +159,17 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       const grant = url.searchParams.get("grant_type");
       const body = await readBody(req);
       if (grant === "password") {
-        if (body.email?.toLowerCase() !== email.toLowerCase() || body.password !== currentPassword) {
+        const user = users.find((u) => u.email.toLowerCase() === String(body.email ?? "").toLowerCase());
+        if (!user || body.password !== user.password) {
           return authError(res, 400, "invalid_credentials", "Invalid login credentials");
         }
-        return send(res, 200, newSession());
+        return send(res, 200, newSession(user));
       }
       if (grant === "refresh_token") {
         if (!refreshTokens.has(body.refresh_token)) {
           return authError(res, 400, "refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
         }
-        return send(res, 200, newSession());
+        return send(res, 200, newSession(userById(refreshTokens.get(body.refresh_token))));
       }
       if (grant === "pkce") {
         if (!pkceCodes.has(body.auth_code)) return authError(res, 400, "flow_state_not_found", "invalid flow state");
@@ -159,16 +179,20 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       return authError(res, 400, "unsupported_grant_type", "unsupported grant type");
     }
     if (sub === "user" && method === "GET") {
-      return bearerClaims(req) ? send(res, 200, userObj()) : authError(res, 401, "bad_jwt", "invalid JWT");
+      const claims = bearerClaims(req);
+      const user = claims && userById(claims.sub);
+      return user ? send(res, 200, userObj(user)) : authError(res, 401, "bad_jwt", "invalid JWT");
     }
     if (sub === "user" && method === "PUT") {
-      if (!bearerClaims(req)) return authError(res, 401, "bad_jwt", "invalid JWT");
+      const claims = bearerClaims(req);
+      const user = claims && userById(claims.sub);
+      if (!user) return authError(res, 401, "bad_jwt", "invalid JWT");
       const body = await readBody(req);
       if (typeof body.password === "string") {
         if (body.password.length < 6) return authError(res, 422, "weak_password", "Password should be at least 6 characters.");
-        currentPassword = body.password;
+        user.password = body.password;
       }
-      return send(res, 200, userObj());
+      return send(res, 200, userObj(user));
     }
     if (sub === "logout" && method === "POST") return send(res, 204);
     if (sub === "recover" && method === "POST") return send(res, 200, {});
@@ -239,6 +263,15 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
         created_by: claims.sub, created_at: t, updated_at: t, ...row,
       };
     }
+    if (table === "assistant_conversations") {
+      return { id: crypto.randomUUID(), user_id: claims.sub, title: "New chat", created_at: t, updated_at: t, ...row };
+    }
+    if (table === "assistant_messages") {
+      return {
+        id: crypto.randomUUID(), user_id: claims.sub, content: null, tool_use_id: null, tool_name: null, tool_input: null,
+        status: null, summary: null, decided_at: null, created_at: t, ...row, seq: ++messageSeq,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -256,6 +289,13 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       }
     }
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
+    if (table === "assistant_messages") {
+      if (!row.conversation_id) return 'null value in column "conversation_id" violates not-null constraint';
+      if (!CALL_STATUSES.includes(row.status ?? null)) return 'new row for relation "assistant_messages" violates check constraint';
+      if ((row.role === "tool_result") !== Boolean(row.tool_use_id && row.status)) {
+        return 'new row for relation "assistant_messages" violates check constraint "assistant_messages_check"';
+      }
+    }
     return null;
   }
 
@@ -268,6 +308,17 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
       return pgError(res, 404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
     }
     if (!TABLES.includes(table)) return pgError(res, 404, "42P01", `relation "public.${table}" does not exist`);
+    // RLS for owner-only tables: other users' rows simply don't exist for this request.
+    const owned = (row) => !OWNER_TABLES.has(table) || row.user_id === claims.sub;
+    const rlsViolation = (row) => {
+      if (!OWNER_TABLES.has(table)) return false;
+      if (row.user_id !== claims.sub) return true;
+      if (table === "assistant_messages") {
+        return !db.assistant_conversations.some((c) => c.id === row.conversation_id && c.user_id === claims.sub);
+      }
+      return false;
+    };
+    const rlsError = () => pgError(res, 403, "42501", `new row violates row-level security policy for table "${table}"`);
     const rows = db[table];
     const prefer = String(req.headers.prefer ?? "");
     const wantsRep = /return=representation/.test(prefer);
@@ -291,7 +342,7 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
     }
 
     if (req.method === "GET") {
-      let out = rows.filter(where);
+      let out = rows.filter(owned).filter(where);
       const order = url.searchParams.get("order");
       if (order) {
         const keys = order.split(",").map((o) => {
@@ -333,6 +384,7 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
         const row = defaults(table, raw, claims);
         const err = validate(table, row);
         if (err) return pgError(res, 400, "23514", err);
+        if (rlsViolation(row)) return rlsError();
         rows.push(row);
         out.push(row);
       }
@@ -342,23 +394,28 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
 
     if (req.method === "PATCH") {
       const patch = await readBody(req);
-      const hit = rows.filter(where);
+      const hit = rows.filter(owned).filter(where);
       for (const row of hit) {
         const next = { ...row, ...patch };
         const err = validate(table, next);
         if (err) return pgError(res, 400, "23514", err);
+        if (rlsViolation(next)) return rlsError();
       }
       for (const row of hit) {
         Object.assign(row, patch);
-        if (table === "marketing_items" || table === "brand_vision" || table === "calendar_entries") row.updated_at = now();
+        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations"].includes(table)) row.updated_at = now();
       }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
     }
 
     if (req.method === "DELETE") {
-      const hit = rows.filter(where);
+      const hit = rows.filter(owned).filter(where);
       db[table] = rows.filter((r) => !hit.includes(r));
+      if (table === "assistant_conversations") {
+        const gone = new Set(hit.map((r) => r.id));
+        db.assistant_messages = db.assistant_messages.filter((m) => !gone.has(m.conversation_id));
+      }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
     }
@@ -377,6 +434,8 @@ export function start({ port = 0, email, password, jwtSecret = crypto.randomByte
         db.marketing_items = [];
         db.ai_usage = [];
         db.calendar_entries = [];
+        db.assistant_conversations = [];
+        db.assistant_messages = [];
         missingTables.clear();
         return send(res, 200, { ok: true });
       }
