@@ -9,9 +9,9 @@ export const metadata = { title: "New item" };
 
 function Fieldset({ legend, hint, children }: { legend: string; hint?: string; children: React.ReactNode }) {
   return (
-    <fieldset className="grid gap-5 border-t border-line pt-7 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
+    <fieldset className="card grid gap-5 p-5 sm:p-7 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
       <div>
-        <legend className="font-serif text-lg font-medium">{legend}</legend>
+        <legend className="text-[1.0625rem] font-semibold tracking-[-0.02em]">{legend}</legend>
         {hint ? <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{hint}</p> : null}
       </div>
       <div className="space-y-5">{children}</div>
@@ -31,7 +31,7 @@ export default async function NewItemPage({
   const optional = <span className="label-note">(optional)</span>;
   return (
     <div className="max-w-4xl">
-      <Link href="/items" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link href="/items" className="mb-5 inline-flex min-h-8 items-center gap-1.5 rounded-sm text-[0.84375rem] text-muted transition-colors hover:text-fg">
         <ArrowLeftIcon size={16} />
         Items
       </Link>
@@ -40,7 +40,7 @@ export default async function NewItemPage({
         description="Start with the idea. Once it is saved, Generate asks the Creative Director for a concept, three locations and a shot list."
       />
 
-      <form action={createItem} className="space-y-8">
+      <form action={createItem} className="space-y-3">
         {formError ? (
           <Banner tone="error" role="alert">
             {formError}
@@ -140,7 +140,7 @@ export default async function NewItemPage({
           </div>
         </Fieldset>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-7 md:pl-[14.5rem]">
+        <div className="flex flex-wrap items-center gap-3 pt-4 md:pl-[16.25rem]">
           <SubmitButton className="btn-primary" pendingText="Creating…">
             Create item
           </SubmitButton>

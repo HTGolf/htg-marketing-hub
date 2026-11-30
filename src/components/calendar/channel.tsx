@@ -2,43 +2,48 @@ import type { Channel } from "@/lib/constants";
 
 /**
  * Static class names so Tailwind can see them. Colours come from the --ch-* tokens in globals.css.
- * `bar` is the soft channel tint used for bars on the month board (ink text stays above 12:1 on every tint).
- * Shoots are ink rather than brand red: red is kept for primary actions.
+ * `bar` tints a month-board bar with the channel colour (see .ch-bar); text on it is --fg, above 12:1.
+ * Shoots are a solid light bar rather than brand red: red is kept for primary actions.
  */
 export const CHANNEL_STYLE: Record<Channel | "Shoot", { dot: string; rule: string; bar: string }> = {
   "Social ads": {
     dot: "bg-ch-social-ads",
     rule: "border-l-ch-social-ads",
-    bar: "bg-[var(--ch-social-ads-soft)] hover:bg-[var(--ch-social-ads-hover)]",
+    bar: "ch-bar [--c:var(--ch-social-ads)]",
   },
   "Google and search ads": {
     dot: "bg-ch-search-ads",
     rule: "border-l-ch-search-ads",
-    bar: "bg-[var(--ch-search-ads-soft)] hover:bg-[var(--ch-search-ads-hover)]",
+    bar: "ch-bar [--c:var(--ch-search-ads)]",
   },
   "TV ads": {
     dot: "bg-ch-tv-ads",
     rule: "border-l-ch-tv-ads",
-    bar: "bg-[var(--ch-tv-ads-soft)] hover:bg-[var(--ch-tv-ads-hover)]",
+    bar: "ch-bar [--c:var(--ch-tv-ads)]",
   },
   Email: {
     dot: "bg-ch-email",
     rule: "border-l-ch-email",
-    bar: "bg-[var(--ch-email-soft)] hover:bg-[var(--ch-email-hover)]",
+    bar: "ch-bar [--c:var(--ch-email)]",
   },
   "Organic social": {
     dot: "bg-ch-organic-social",
     rule: "border-l-ch-organic-social",
-    bar: "bg-[var(--ch-organic-social-soft)] hover:bg-[var(--ch-organic-social-hover)]",
+    bar: "ch-bar [--c:var(--ch-organic-social)]",
   },
   "Other promotion": {
     dot: "bg-ch-other",
     rule: "border-l-ch-other",
-    bar: "bg-[var(--ch-other-soft)] hover:bg-[var(--ch-other-hover)]",
+    bar: "ch-bar [--c:var(--ch-other)]",
   },
-  Shoot: { dot: "bg-ink", rule: "border-l-ink", bar: "bg-ink text-paper hover:bg-ink-2" },
+  Shoot: { dot: "bg-ch-shoot", rule: "border-l-ch-shoot", bar: "bg-ch-shoot text-ch-shoot-fg hover:bg-fg" },
 };
 
 export function ChannelDot({ channel, className = "" }: { channel: Channel | "Shoot"; className?: string }) {
-  return <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${CHANNEL_STYLE[channel].dot} ${className}`} />;
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${CHANNEL_STYLE[channel].dot} ${className}`}
+    />
+  );
 }

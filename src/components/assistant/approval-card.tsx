@@ -7,14 +7,14 @@ type Approval = Extract<ChatItem, { kind: "approval" }>;
 
 function Value({ value, muted = false }: { value: string | null | undefined; muted?: boolean }) {
   if (value === null || value === undefined || value === "") return <span className="text-muted italic">empty</span>;
-  return <span className={`break-words whitespace-pre-line ${muted ? "text-muted line-through decoration-line-strong" : "text-ink"}`}>{value}</span>;
+  return <span className={`break-words whitespace-pre-line ${muted ? "text-muted line-through decoration-line-bright" : "font-medium text-fg"}`}>{value}</span>;
 }
 
 function Outcome({ item, busy }: { item: Approval; busy: boolean }) {
   if (busy || (item.status === "approved" && item.result === null)) {
     return (
       <p role="status" className="flex items-center gap-2 text-[0.8125rem] text-muted">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" aria-hidden />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-hi shadow-[0_0_8px_var(--brand-glow)]" aria-hidden />
         Working on it…
       </p>
     );
@@ -22,14 +22,14 @@ function Outcome({ item, busy }: { item: Approval; busy: boolean }) {
   switch (item.status) {
     case "approved":
       return (
-        <p className="flex items-start gap-2 text-[0.8125rem] text-ok" data-testid="approval-outcome">
+        <p className="flex items-start gap-2 text-[0.8125rem] text-good" data-testid="approval-outcome">
           <CheckIcon size={16} className="mt-px shrink-0" />
           <span>Approved and done.</span>
         </p>
       );
     case "failed":
       return (
-        <p className="flex items-start gap-2 text-[0.8125rem] text-brand-strong" data-testid="approval-outcome">
+        <p className="flex items-start gap-2 text-[0.8125rem] text-bad" data-testid="approval-outcome">
           <AlertIcon size={16} className="mt-px shrink-0" />
           <span>Approved, but it didn&apos;t go through. {item.result ? item.result.replace(/^Could not [^:]+:\s*/, "") : ""}</span>
         </p>
@@ -73,20 +73,26 @@ export function ApprovalCard({
       data-testid="approval-card"
       data-call-id={item.id}
       data-status={item.status}
-      className={`overflow-hidden rounded-lg border bg-paper ${pending ? "border-line-strong shadow-[0_8px_24px_-18px_rgb(0_0_0/0.35)]" : "border-line"}`}
+      className={`card relative overflow-hidden ${pending ? "border-brand-line shadow-[var(--shadow-panel),0_0_0_4px_var(--brand-wash)]" : ""}`}
     >
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line bg-surface px-4 py-2.5">
-        <h3 id={headingId} className="text-[0.8125rem] font-semibold text-ink">
+      {pending ? <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-hi to-transparent" /> : null}
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line px-4 py-3 sm:px-5">
+        <h3 id={headingId} className="text-[0.875rem] font-semibold text-fg">
           {summary.title}
-          {summary.target ? <span className="font-normal text-muted">: {summary.target}</span> : null}
+          {summary.target ? <span className="font-normal text-fg-2">: {summary.target}</span> : null}
         </h3>
-        {pending ? <span className="text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase">Needs your OK</span> : null}
+        {pending ? (
+          <span className="inline-flex items-center gap-1.5 text-[0.6875rem] font-semibold tracking-[0.12em] text-brand-hi uppercase">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand-hi shadow-[0_0_8px_var(--brand-glow)]" />
+            Needs your OK
+          </span>
+        ) : null}
       </header>
 
       {summary.lines.length > 0 ? (
         <dl className="divide-y divide-line">
           {summary.lines.map((line) => (
-            <div key={line.label} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 text-[0.875rem] sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+            <div key={line.label} className="grid gap-x-4 gap-y-0.5 px-4 py-3 text-[0.875rem] sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:px-5">
               <dt className="text-[0.8125rem] text-muted">{line.label}</dt>
               <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 {"from" in line ? (
@@ -104,13 +110,13 @@ export function ApprovalCard({
       ) : null}
 
       {summary.warning ? (
-        <p className="flex items-start gap-2 border-t border-warn-line bg-warn-soft px-4 py-2.5 text-[0.8125rem] text-warn">
+        <p className="flex items-start gap-2 border-t border-warn-line bg-warn-wash px-4 py-2.5 text-[0.8125rem] text-warn sm:px-5">
           <AlertIcon size={16} className="mt-px shrink-0" />
           {summary.warning}
         </p>
       ) : null}
 
-      <div className="border-t border-line px-4 py-3">
+      <div className="border-t border-line bg-sunken px-4 py-3 sm:px-5">
         {pending ? (
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary btn-sm" disabled={disabled} onClick={() => onDecide(item.id, "approve")}>

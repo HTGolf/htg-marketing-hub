@@ -19,9 +19,17 @@ function whenLabel(updatedAt: string, today: string): string {
   return formatShortDate(day);
 }
 
-export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {
-  const raw = (await searchParams).c;
+export default async function AssistantPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ c?: string | string[]; q?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const raw = params.c;
   const requested = Array.isArray(raw) ? raw[0] : raw;
+  // Text from the command field in the top bar: prefilled in a new chat, never sent on its own.
+  const rawQ = Array.isArray(params.q) ? params.q[0] : params.q;
+  const prefill = !requested && rawQ ? rawQ.slice(0, 8000) : null;
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   const userId = auth.user?.id ?? "";
@@ -70,6 +78,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
       notFound={missing}
       aiConfigured={isAiConfigured()}
       capReached={spend ? !spend.allowed : false}
+      prefill={prefill}
     />
   );
 }

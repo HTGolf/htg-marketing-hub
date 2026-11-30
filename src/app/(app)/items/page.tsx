@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarIcon, PlusIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChevronRightIcon, ItemsIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader } from "@/components/ui/page-header";
 import { PlanProgress, StatusDot, StatusPill } from "@/components/ui/status";
 import { CATEGORIES, PRODUCT_LINES, STATUSES, type Status } from "@/lib/constants";
@@ -52,11 +52,7 @@ function ChipGroup({
       <Link
         href={hrefWith(params, name, value)}
         aria-current={active ? "true" : undefined}
-        className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] transition-colors ${
-          active
-            ? "border-ink bg-ink font-medium text-paper"
-            : "border-line-strong bg-paper text-ink-2 hover:border-ink/50"
-        }`}
+        className="filter-chip"
       >
         {dot ? <StatusDot status={dot} /> : null}
         {text}
@@ -64,8 +60,8 @@ function ChipGroup({
     </li>
   );
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-      <p className="eyebrow w-28 shrink-0 sm:pt-2">{label}</p>
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:gap-4">
+      <p className="eyebrow w-28 shrink-0 sm:pt-2.5">{label}</p>
       <ul className="chip-rail" aria-label={`Filter by ${label.toLowerCase()}`}>
         {chip("All", undefined, !current)}
         {options.map((o) =>
@@ -106,17 +102,15 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         }
       />
 
-      <div className="mb-8 space-y-4 border-y border-line py-5">
+      <div className="card mb-8 space-y-4 p-4 sm:p-5">
         <ChipGroup label="Status" name="status" options={STATUSES} params={params} />
         <details className="group" open={moreActive}>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-2 text-[0.8125rem] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-            <span className="inline-block transition-transform group-open:rotate-90" aria-hidden>
-              ›
-            </span>
+          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-sm text-[0.8125rem] font-medium text-fg-2 transition-colors hover:text-fg [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon size={15} className="transition-transform duration-200 group-open:rotate-90" />
             Category and product line
-            {moreActive ? <span className="pill">Active</span> : null}
+            {moreActive ? <span className="pill min-h-5 border-brand-line px-2 text-[0.6875rem] text-fg">Active</span> : null}
           </summary>
-          <div className="mt-4 space-y-4">
+          <div className="mt-3 space-y-4 border-t border-line pt-4">
             <ChipGroup label="Category" name="category" options={CATEGORIES} params={params} />
             <ChipGroup label="Product line" name="product_line" options={PRODUCT_LINES} params={params} />
           </div>
@@ -133,7 +127,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
 
       {items.length > 0 ? (
         <>
-          <div className="mb-3 flex items-center justify-between text-[0.8125rem] text-muted">
+          <div className="mb-3 flex items-center justify-between px-0.5 text-[0.8125rem] text-muted tabular-nums">
             <p>
               {items.length} {items.length === 1 ? "item" : "items"}
               {filtered ? " match" : ""}
@@ -144,13 +138,14 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               </Link>
             ) : null}
           </div>
-          <div className="hidden grid-cols-[minmax(0,1fr)_9.5rem_12rem_7rem] gap-6 border-b border-line px-4 pb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase md:grid">
+          <div className="card overflow-hidden">
+          <div className="hidden grid-cols-[minmax(0,1fr)_9.5rem_12rem_7.5rem] gap-6 border-b border-line-strong bg-panel px-5 py-3 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase md:grid">
             <span>Item</span>
             <span>Shoot</span>
             <span>Plan</span>
             <span>Status</span>
           </div>
-          <ul id="items-list" className="divide-y divide-line border-b border-line">
+          <ul id="items-list" className="divide-y divide-line">
             {items.map((i) => {
               const plan = {
                 concept: Boolean(i.concept),
@@ -164,10 +159,10 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
                 <li key={i.id}>
                   <Link
                     href={`/items/${i.id}`}
-                    className="group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2.5 px-1 py-4 transition-colors hover:bg-surface md:grid-cols-[minmax(0,1fr)_9.5rem_12rem_7rem] md:items-center md:gap-6 md:px-4"
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 px-4 py-4 transition-colors duration-150 hover:bg-panel-2 md:grid-cols-[minmax(0,1fr)_9.5rem_12rem_7.5rem] md:items-center md:gap-6 md:px-5"
                   >
                     <span className="min-w-0">
-                      <span className="block font-serif text-[1.1875rem] leading-snug font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:decoration-1 group-hover:underline-offset-4">
+                      <span className="block text-[1.0625rem] leading-snug font-semibold tracking-[-0.015em] text-fg">
                         {i.title}
                       </span>
                       <span className="mt-1 block text-[0.8125rem] text-muted">
@@ -181,7 +176,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
                       {i.shoot_date ? (
                         <>
                           <CalendarIcon size={14} className="text-muted md:hidden" />
-                          <span className={`whitespace-nowrap ${past ? "text-muted" : "font-medium text-ink"}`}>
+                          <span className={`whitespace-nowrap ${past ? "text-muted" : "font-medium text-fg"}`}>
                             {formatDate(i.shoot_date)}
                           </span>
                           <span className="whitespace-nowrap text-muted md:mt-0.5 md:block">
@@ -204,19 +199,26 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               );
             })}
           </ul>
+          </div>
         </>
       ) : filtered ? (
-        <div className="rounded-lg border border-dashed border-line-strong px-6 py-14 text-center">
-          <p className="font-serif text-2xl">Nothing matches these filters</p>
-          <p className="mt-2 text-sm text-muted">Try a different status, category or product line.</p>
+        <div className="empty-state py-14">
+          <span className="empty-icon" aria-hidden>
+            <ItemsIcon size={20} />
+          </span>
+          <p className="empty-title">Nothing matches these filters</p>
+          <p className="empty-text">Try a different status, category or product line.</p>
           <Link href="/items" className="btn-ghost mt-6">
             Clear filters
           </Link>
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-line-strong px-6 py-16 text-center">
-          <p className="font-serif text-2xl">No items yet</p>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
+        <div className="empty-state py-16">
+          <span className="empty-icon" aria-hidden>
+            <ItemsIcon size={20} />
+          </span>
+          <p className="empty-title">No items yet</p>
+          <p className="empty-text">
             An item is one piece of marketing: a commercial, an ad, an email. Capture the idea and the Creative
             Director drafts the concept, locations and shot list.
           </p>

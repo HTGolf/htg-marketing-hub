@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, FilmIcon, PlusIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, FilmIcon, PlusIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   entryToItem,
@@ -96,9 +96,9 @@ export function CalendarBoard({
       />
 
       {/* Month controls */}
-      <div className="flex items-center justify-between gap-3 border-t border-line py-4">
+      <div className="flex items-center justify-between gap-3 pb-4">
         <h2
-          className="min-w-0 font-serif text-[1.375rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]"
+          className="min-w-0 text-[1.5rem] leading-none font-[650] tracking-[-0.03em] whitespace-nowrap sm:text-[2rem]"
           aria-live="polite"
           data-testid="month-title"
         >
@@ -108,25 +108,25 @@ export function CalendarBoard({
           <Link
             href={href(prev, channel)}
             aria-label="Previous month"
-            className="btn-ghost h-10 w-10 !px-0"
+            className="btn-ghost btn-icon"
           >
             <ChevronLeftIcon size={18} />
           </Link>
           <Link
             href={href(null, channel)}
             aria-current={isCurrentMonth ? "date" : undefined}
-            className="btn-ghost px-3 sm:px-4 aria-[current=date]:bg-surface"
+            className="btn-ghost px-3.5 sm:px-4 aria-[current=date]:border-line-bright aria-[current=date]:bg-panel-hi"
           >
             Today
           </Link>
-          <Link href={href(next, channel)} aria-label="Next month" className="btn-ghost h-10 w-10 !px-0">
+          <Link href={href(next, channel)} aria-label="Next month" className="btn-ghost btn-icon">
             <ChevronRightIcon size={18} />
           </Link>
         </div>
       </div>
 
       {/* Channel chips double as the colour legend */}
-      <div className="border-y border-line py-4">
+      <div className="border-t border-line pt-4">
         <ul className="chip-rail" aria-label="Filter by channel">
           {[null, ...CHANNEL_FILTERS].map((c) => {
             const active = (c ?? null) === channel;
@@ -135,25 +135,21 @@ export function CalendarBoard({
                 <Link
                   href={href(monthKey(ym) === today.slice(0, 7) ? null : monthKey(ym), active ? null : c)}
                   aria-current={active ? "true" : undefined}
-                  className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] transition-colors ${
-                    active
-                      ? "border-ink bg-ink font-medium text-paper"
-                      : "border-line-strong bg-paper text-ink-2 hover:border-ink/50"
-                  }`}
+                  className="filter-chip"
                 >
-                  {c ? <ChannelDot channel={c} className={active ? "ring-1 ring-paper" : ""} /> : null}
+                  {c ? <ChannelDot channel={c} /> : null}
                   {c === "Shoot" ? "Shoots" : (c ?? "All")}
                 </Link>
               </li>
             );
           })}
         </ul>
-        <p className="mt-3 text-[0.75rem] text-muted">
+        <p className="mt-3 text-[0.78125rem] text-muted">
           Colour shows the channel. Pick one to see only that channel.
         </p>
       </div>
 
-      <p className="mt-4 mb-3 text-[0.8125rem] text-muted" data-testid="month-count">
+      <p className="mt-6 mb-3 text-[0.8125rem] text-muted tabular-nums" data-testid="month-count">
         {count === 0 ? "Nothing scheduled" : `${count} ${count === 1 ? "thing" : "things"} scheduled`} in {monthLabel(ym)}
         {channel ? ` · ${channel === "Shoot" ? "Shoots" : channel}` : ""}
         <span className="hidden lg:inline"> · Click a day to add an entry.</span>
@@ -161,12 +157,12 @@ export function CalendarBoard({
 
       {/* Desktop: month grid */}
       <section aria-label={`${monthLabel(ym)} month grid`} className="hidden lg:block" data-testid="month-grid">
-        <div className="overflow-hidden rounded-lg border border-line">
-          <div className="grid grid-cols-7 border-b border-line bg-surface">
+        <div className="card overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-line-strong bg-panel">
             {WEEKDAYS.map((d, i) => (
               <p
                 key={d}
-                className={`px-3 py-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase ${i > 0 ? "border-l border-line" : ""}`}
+                className={`px-3 py-2.5 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted uppercase ${i > 0 ? "border-l border-line" : ""}`}
               >
                 {d}
               </p>
@@ -190,27 +186,30 @@ export function CalendarBoard({
       {/* Phones and tablets: agenda grouped by day */}
       <section aria-label={`${monthLabel(ym)} agenda`} className="lg:hidden" data-testid="agenda">
         {agenda.size === 0 ? (
-          <div className="rounded-lg border border-dashed border-line-strong px-6 py-12 text-center">
-            <p className="font-serif text-xl">Nothing in {monthLabel(ym)}</p>
-            <p className="mx-auto mt-1 max-w-xs text-sm text-muted">
+          <div className="empty-state">
+            <span className="empty-icon" aria-hidden>
+              <CalendarIcon size={20} />
+            </span>
+            <p className="empty-title">Nothing in {monthLabel(ym)}</p>
+            <p className="empty-text max-w-xs">
               {channel ? "Nothing on this channel this month." : "Add a campaign, send or promotion to plan the month."}
             </p>
-            <button type="button" className="btn-dark mt-5" onClick={() => openNew(defaultDate)}>
+            <button type="button" className="btn-primary mt-5" onClick={() => openNew(defaultDate)}>
               <PlusIcon size={16} />
               New entry
             </button>
           </div>
         ) : (
-          <ol className="divide-y divide-line border-y border-line">
+          <ol className="space-y-5">
             {[...agenda.entries()].map(([day, list]) => (
-              <li key={day} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 py-4" data-agenda-day={day}>
+              <li key={day} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3" data-agenda-day={day}>
                 <div className="text-center">
                   <p className="text-[0.6875rem] font-semibold tracking-[0.1em] text-muted uppercase">
                     {WEEKDAYS[weekdayOf(day)]}
                   </p>
                   <p
-                    className={`mx-auto mt-0.5 flex h-8 w-8 items-center justify-center rounded-full font-serif text-xl tabular-nums ${
-                      day === today ? "bg-brand text-paper" : ""
+                    className={`mx-auto mt-1 flex h-9 w-9 items-center justify-center rounded-full text-lg font-[650] tracking-[-0.03em] tabular-nums ${
+                      day === today ? "bg-brand text-on-brand shadow-[0_0_16px_-2px_var(--brand-glow)]" : "text-fg"
                     }`}
                   >
                     {parseIso(day)?.day}
@@ -273,14 +272,18 @@ function WeekRow({
             aria-label={`Add entry on ${formatLongDay(day)}`}
             onClick={() => onAdd(day)}
             data-day={day}
-            className={`group relative -mb-2 flex items-start justify-start px-3 pt-2 text-left transition-colors hover:bg-surface ${
+            className={`group relative -mb-2 flex items-start justify-start px-2.5 pt-2 text-left transition-colors duration-150 hover:bg-panel ${
               i > 0 ? "border-l border-line" : ""
-            } ${outside ? "bg-surface/60" : ""}`}
+            } ${outside ? "bg-sunken" : ""}`}
             style={{ gridColumn: i + 1, gridRow: "1 / -1" }}
           >
             <span
-              className={`flex h-6 min-w-6 items-center justify-center rounded-full text-[0.8125rem] tabular-nums ${
-                day === today ? "bg-brand font-semibold text-paper" : outside ? "text-muted" : "font-medium text-ink"
+              className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[0.8125rem] tabular-nums ${
+                day === today
+                  ? "bg-brand font-semibold text-on-brand shadow-[0_0_14px_-2px_var(--brand-glow)]"
+                  : outside
+                    ? "text-faint"
+                    : "font-medium text-fg-2"
               }`}
             >
               {p?.day === 1 ? `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][(p?.month ?? 1) - 1]} 1` : p?.day}
@@ -301,23 +304,23 @@ function Bar({ bar, onOpen }: { bar: WeekBar; onOpen: (item: CalItem) => void })
   const shoot = item.kind === "shoot";
   const done = item.status === "Done";
   const cls = [
-    "relative z-10 flex min-w-0 items-center gap-1.5 truncate text-left text-[0.75rem] leading-none font-medium transition-colors",
-    bar.continuesBefore ? "ml-0 rounded-l-none pl-2" : "ml-1 rounded-l-[3px] pl-2",
-    bar.continuesAfter ? "mr-0 rounded-r-none" : "mr-1 rounded-r-[3px]",
+    "relative z-10 flex min-w-0 items-center gap-1.5 truncate text-left text-[0.75rem] leading-none font-medium transition-colors duration-150",
+    bar.continuesBefore ? "ml-0 rounded-l-none pl-2" : "ml-1 rounded-l-[5px] pl-2",
+    bar.continuesAfter ? "mr-0 rounded-r-none" : "mr-1 rounded-r-[5px]",
     shoot
-      ? `${CHANNEL_STYLE.Shoot.bar} pr-2`
+      ? `${CHANNEL_STYLE.Shoot.bar} pr-2 font-semibold`
       : `${bar.continuesBefore ? "border-l-2 border-dotted" : "border-l-[3px]"} ${CHANNEL_STYLE[item.channel].rule} ${
           CHANNEL_STYLE[item.channel].bar
-        } pl-1.5 pr-2 ${done ? "text-muted" : "text-ink"}`,
+        } pl-1.5 pr-2 ${done ? "text-muted" : "text-fg"}`,
   ].join(" ");
   const style = { gridColumn: `${bar.colStart} / ${bar.colEnd + 1}`, gridRow: bar.lane + 2 };
   const label = describe(item);
   const content = (
     <>
       {shoot ? <FilmIcon size={12} className="shrink-0" /> : null}
-      <span className={`truncate ${done ? "line-through decoration-muted/60" : ""}`}>{item.title}</span>
+      <span className={`truncate ${done ? "line-through decoration-muted" : ""}`}>{item.title}</span>
       {item.status === "Live" && !bar.continuesBefore ? (
-        <span aria-hidden className="ml-auto shrink-0 text-[0.625rem] font-semibold tracking-[0.08em] text-ok uppercase">
+        <span aria-hidden className="ml-auto shrink-0 text-[0.625rem] font-semibold tracking-[0.08em] text-good uppercase">
           Live
         </span>
       ) : null}
@@ -337,11 +340,11 @@ function Bar({ bar, onOpen }: { bar: WeekBar; onOpen: (item: CalItem) => void })
 function AgendaRow({ item, onOpen }: { item: CalItem; onOpen: (item: CalItem) => void }) {
   const shoot = item.kind === "shoot";
   const days = spanDays(item);
-  const cls = `flex w-full min-w-0 items-start gap-3 rounded-md border border-line border-l-[3px] bg-paper px-3 py-2.5 text-left hover:bg-surface ${CHANNEL_STYLE[item.channel].rule}`;
+  const cls = `flex min-h-12 w-full min-w-0 items-start gap-3 rounded-lg border border-line border-l-[3px] bg-panel px-3.5 py-3 text-left transition-colors duration-150 hover:bg-panel-2 ${CHANNEL_STYLE[item.channel].rule}`;
   const content = (
     <>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate font-medium ${item.status === "Done" ? "text-muted line-through" : "text-ink"}`}>{item.title}</span>
+        <span className={`block truncate font-medium ${item.status === "Done" ? "text-muted line-through" : "text-fg"}`}>{item.title}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted">
           <ChannelDot channel={item.channel} />
           {shoot ? "Shoot" : item.channel}
@@ -353,7 +356,7 @@ function AgendaRow({ item, onOpen }: { item: CalItem; onOpen: (item: CalItem) =>
           {item.status ? <span>· {item.status}</span> : null}
         </span>
       </span>
-      {shoot ? <FilmIcon size={16} className="mt-0.5 shrink-0 text-ink" /> : null}
+      {shoot ? <FilmIcon size={16} className="mt-0.5 shrink-0 text-fg-2" /> : null}
     </>
   );
   return shoot ? (

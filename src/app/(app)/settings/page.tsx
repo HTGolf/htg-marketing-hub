@@ -16,9 +16,9 @@ export const metadata = { title: "Settings" };
 
 function Row({ id, title, hint, children }: { id?: string; title: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section id={id} className="grid gap-5 border-t border-line py-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
+    <section id={id} className="card grid scroll-mt-24 gap-5 p-5 sm:p-7 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
       <div>
-        <h2 className="font-serif text-lg font-medium">{title}</h2>
+        <h2 className="text-[1.0625rem] font-semibold tracking-[-0.02em]">{title}</h2>
         {hint ? <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{hint}</p> : null}
       </div>
       <div className="min-w-0 max-w-xl">{children}</div>
@@ -43,7 +43,7 @@ export default async function SettingsPage({
   const today = todayIso();
 
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl space-y-3">
       <Suspense>
         <FlashToast message="Spend cap saved" />
       </Suspense>
@@ -54,15 +54,15 @@ export default async function SettingsPage({
         hint="Generation pauses once this month's spend reaches the cap. The month runs on UTC and resets on the 1st."
       >
         {spend ? (
-          <dl className="mb-6 grid grid-cols-2 divide-x divide-line rounded-lg border border-line">
-            <div className="px-4 py-3.5">
+          <dl className="well mb-6 grid grid-cols-2 divide-x divide-line">
+            <div className="px-4 py-4 sm:px-5">
               <dt className="eyebrow">Spent this month</dt>
-              <dd className="mt-1.5 font-serif text-2xl tabular-nums">{formatUsd(spend.spentUsd)}</dd>
+              <dd className="num mt-2 text-[1.75rem] leading-none sm:text-[2rem]">{formatUsd(spend.spentUsd)}</dd>
             </div>
-            <div className="px-4 py-3.5">
+            <div className="px-4 py-4 sm:px-5">
               <dt className="eyebrow">Left</dt>
-              <dd className="mt-1.5 font-serif text-2xl tabular-nums">{formatUsd(spend.remainingUsd)}</dd>
-              <dd className="mt-1 text-[0.75rem] text-muted">Resets {formatShortDate(nextMonthStart(today))}</dd>
+              <dd className="num mt-2 text-[1.75rem] leading-none sm:text-[2rem]">{formatUsd(spend.remainingUsd)}</dd>
+              <dd className="mt-2 text-[0.78125rem] text-muted">Resets {formatShortDate(nextMonthStart(today))}</dd>
             </div>
           </dl>
         ) : null}
@@ -102,8 +102,8 @@ export default async function SettingsPage({
 
       <Row title="AI connection" hint="The Anthropic key lives on the server only and is never sent to the browser.">
         {aiReady ? (
-          <p className="flex items-center gap-2.5 text-[0.9375rem] text-ink">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ok-soft text-ok">
+          <p className="flex items-center gap-3 text-[0.9375rem] text-fg">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-good-line bg-good-wash text-good">
               <CheckIcon size={14} strokeWidth={2.2} />
             </span>
             Connected. Generation is available.
@@ -118,7 +118,7 @@ export default async function SettingsPage({
         title="Connections"
         hint="Sales and ad numbers on Home. Keys are set as Vercel environment variables only and are never shown here."
       >
-        <ul className="divide-y divide-line rounded-lg border border-line" data-testid="connections">
+        <ul className="well divide-y divide-line" data-testid="connections">
           <Connection
             name="Shopify"
             status={shopify}
@@ -132,7 +132,7 @@ export default async function SettingsPage({
 
       <Row title="Account">
         <p className="eyebrow">Signed in as</p>
-        <p className="mt-1 text-[0.9375rem] text-ink">{auth.user?.email}</p>
+        <p className="mt-1.5 text-[0.9375rem] text-fg">{auth.user?.email}</p>
         <form action={signOut} className="mt-4">
           <button className="btn-ghost btn-sm">
             <SignOutIcon size={15} />
@@ -157,19 +157,19 @@ function Connection({
 }) {
   const chip =
     status.status === "connected" ? (
-      <span className="pill border-ok-line bg-ok-soft text-ok">
+      <span className="pill border-good-line bg-good-wash text-good">
         <CheckIcon size={12} strokeWidth={2.4} />
         Connected
       </span>
     ) : status.status === "error" ? (
-      <span className="pill border-brand-line bg-brand-soft text-brand-strong">Error</span>
+      <span className="pill border-bad-line bg-bad-wash text-bad">Error</span>
     ) : (
       <span className="pill text-muted">Not connected</span>
     );
   return (
-    <li className="px-4 py-4" data-testid={`connection-${status.source}`}>
+    <li className="px-4 py-4 sm:px-5" data-testid={`connection-${status.source}`}>
       <div className="flex items-center justify-between gap-3">
-        <p className="font-medium text-ink">{name}</p>
+        <p className="font-medium text-fg">{name}</p>
         {chip}
       </div>
       {status.status === "connected" ? (
@@ -178,7 +178,7 @@ function Connection({
           {status.auth ? ` · ${status.auth}` : ""}
         </p>
       ) : status.status === "error" ? (
-        <p className="mt-1 text-[0.8125rem] text-brand-strong">{status.message}</p>
+        <p className="mt-1 text-[0.8125rem] text-bad">{status.message}</p>
       ) : null}
       {status.status !== "connected" ? (
         <div className="mt-3">
@@ -187,8 +187,8 @@ function Connection({
             {envNames.map((n) => (
               <li key={n}>
                 <code
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[0.75rem] ${
-                    status.missing?.includes(n) ? "border-warn-line bg-warn-soft text-warn" : "border-line bg-surface text-ink-2"
+                  className={`rounded-[6px] border px-1.5 py-0.5 font-mono text-[0.75rem] ${
+                    status.missing?.includes(n) ? "border-warn-line bg-warn-wash text-warn" : "border-line bg-panel-2 text-fg-2"
                   }`}
                 >
                   {n}

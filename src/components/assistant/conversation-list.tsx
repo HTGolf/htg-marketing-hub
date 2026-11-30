@@ -20,7 +20,7 @@ export function ConversationList({
   const [confirming, setConfirming] = useState<string | null>(null);
   return (
     <nav aria-label="Chats" className="flex flex-col gap-3">
-      <Link href="/assistant" className="btn-ghost btn-sm w-full" onClick={onNavigate}>
+      <Link href="/assistant" className="btn-secondary btn-sm w-full" onClick={onNavigate}>
         <PlusIcon size={16} />
         New chat
       </Link>
@@ -37,19 +37,19 @@ export function ConversationList({
                     action={deleteConversation}
                     role="alertdialog"
                     aria-label={`Delete chat: ${c.title}`}
-                    className="rounded-md border border-line-strong bg-paper px-3 py-2.5"
+                    className="rounded-lg border border-line-strong bg-surface-2 px-3 py-3 shadow-pop"
                     data-testid="delete-confirm"
                   >
                     <input type="hidden" name="id" value={c.id} />
                     <input type="hidden" name="active" value={active ? "1" : "0"} />
-                    <p className="text-[0.8125rem] text-ink">
+                    <p className="text-[0.8125rem] text-fg">
                       Delete <span className="font-semibold">{c.title}</span>? This cannot be undone.
                     </p>
                     <div className="mt-2 flex gap-2">
                       <button type="button" className="btn-ghost btn-sm flex-1" onClick={() => setConfirming(null)} autoFocus>
                         Keep
                       </button>
-                      <SubmitButton className="btn-primary btn-sm flex-1" pendingText="Deleting…">
+                      <SubmitButton className="btn-danger btn-sm flex-1" pendingText="Deleting…">
                         Yes, delete
                       </SubmitButton>
                     </div>
@@ -60,18 +60,21 @@ export function ConversationList({
                       href={`/assistant?c=${c.id}`}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      className={`relative block rounded-md py-2 pr-9 pl-3 text-[0.875rem] transition-colors ${
-                        active ? "bg-surface font-medium text-ink" : "text-ink-2 hover:bg-surface/70 hover:text-ink"
+                      className={`relative block rounded-md py-2.5 pr-10 pl-3.5 text-[0.875rem] transition-colors duration-150 ${
+                        active ? "bg-panel-hi font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]" : "text-fg-2 hover:bg-panel-2 hover:text-fg"
                       }`}
                     >
-                      <span aria-hidden className={`absolute top-2 bottom-2 left-0 w-[2px] rounded-full ${active ? "bg-brand" : ""}`} />
+                      <span
+                        aria-hidden
+                        className={`absolute top-2.5 bottom-2.5 left-0 w-[2px] rounded-full ${active ? "bg-brand-hi shadow-[0_0_8px_var(--brand-glow)]" : ""}`}
+                      />
                       <span className="block truncate">{c.title}</span>
                       <span className="block text-[0.75rem] font-normal text-muted">{c.when}</span>
                     </Link>
                     <button
                       type="button"
                       onClick={() => setConfirming(c.id)}
-                      className={`absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-brand-strong focus-visible:opacity-100 ${
+                      className={`absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel-2 hover:text-bad focus-visible:opacity-100 ${
                         active ? "opacity-100" : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
                       }`}
                       aria-label={`Delete chat: ${c.title}`}
