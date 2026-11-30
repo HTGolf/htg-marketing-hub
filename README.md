@@ -70,6 +70,26 @@ Team members set their own passwords through an emailed link. There is no sign-u
 
 Expired or already-used links redirect to `/login` with a message asking for a new one.
 
+## Assistant
+
+`/assistant` is a chat with an assistant that knows the brand vision, the items and their shoot plans, the
+calendar and the live Shopify and Meta numbers. Each person sees only their own chats (newest first, titled from
+the first message; delete asks first). Replies stream in; Stop ends one early.
+
+- It looks things up on its own: performance for a date range, items, one item's details, the calendar, the
+  brand vision. Numbers come only from those lookups, quoted with their date range.
+- It never changes anything without approval. Creating or editing an item, adding or editing a calendar entry,
+  and generating an item's plan (which costs money) each show a card with exactly what will change, old value
+  to new. Nothing happens until you press Approve. The server runs the change it stored when it was proposed
+  (never what the browser sends), validates it again, and accepts each approval once, from the chat's owner
+  only. Decline, or sending a new message instead, leaves everything as it was. There are no delete tools.
+- Every model call goes through the monthly spend cap and is logged in `ai_usage` as `assistant`. A reply
+  uses at most 8 rounds of lookups, and the last 30 or so messages are sent as context.
+
+**Setup:** run `supabase/migrations/0003_assistant.sql` in the Supabase SQL editor (safe to run again). It adds
+`assistant_conversations` and `assistant_messages` with row level security that limits each row to its owner.
+Until it is run, the Assistant page says it is not set up yet.
+
 ## Spend cap
 
 Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
@@ -186,9 +206,17 @@ through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPA
 mode in `src/`. Three app servers run from one build: fully connected, nothing connected, and Meta failing.
 
 `e2e/run.mjs` picks free ports, generates a throwaway email and password, runs `next build` against the mocks,
-starts the app, then runs `e2e/app.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
+starts the app, then runs `e2e/app.test.mjs` and `e2e/assistant.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
 is off). It covers login redirect and errors, sign in/out, item creation, generation (all and per section),
 shot list edits, status, PDF export, brand edit, settings cap and spend-cap refusal, and the Home performance
 numbers (totals, deltas, top ad, ranges, not connected, one source failing, Settings connections). Full-page
 screenshots of every screen at 1440x900 and 390x844 (Home performance also at 1024, as `home2-*`) plus `brief.pdf` are written to `E2E_SHOTS_DIR` (default is the session
 scratchpad `shots/` folder). The build overwrites `.next`, so run `npm run build` again before deploying locally.
+
+`e2e/assistant.test.mjs` covers the Assistant against the scripted mock model: a performance answer checked
+against the fixture, approve creates a calendar entry, decline and skip change nothing, a second approval is
+refused, another user cannot read or approve a chat (the mock enforces owner-only rows for the assistant tables
+and a second throwaway user is generated), Stop, delete with confirm, and the spend cap. Its screenshots are
+`assistant-*.png` (phone shots show the viewport scrolled to the latest message). Set `E2E_FILES` to a
+comma-separated list of test files to run only some of them. The runner starts `next` directly and stops every
+server it started (also on Ctrl+C), so no `next-server` processes are left behind.
