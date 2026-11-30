@@ -25,6 +25,10 @@ function freePort() {
   });
 }
 
+// Run Next's CLI with node directly (not through npx), so the child PID is the real server process and
+// killing it leaves nothing behind.
+const NEXT_BIN = path.join(root, "node_modules/next/dist/bin/next");
+
 function run(cmd, args, env, opts = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd: root, env, stdio: "inherit", ...opts });
@@ -32,10 +36,26 @@ function run(cmd, args, env, opts = {}) {
   });
 }
 
+/** SIGTERM, wait for the exit, then SIGKILL if it is still running after a few seconds. */
+function stop(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.kill("SIGTERM");
+  });
+}
+
 const email = `e2e-${crypto.randomBytes(4).toString("hex")}@example.test`;
 const password = crypto.randomBytes(12).toString("base64url");
+// A second teammate, to check that one user's chats are invisible to another.
+const email2 = `e2e-${crypto.randomBytes(4).toString("hex")}@example.test`;
+const password2 = crypto.randomBytes(12).toString("base64url");
 
-const supabase = await mockSupabase.start({ email, password });
+const supabase = await mockSupabase.start({ email, password, others: [{ email: email2, password: password2 }] });
 const claude = await mockClaude.start();
 const shopify = await mockShopify.start();
 const meta = await mockMeta.start();
@@ -72,14 +92,22 @@ for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_
 }
 
 const servers = [];
+// If the run itself is interrupted (Ctrl+C, a timeout), still take the app servers down with it.
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.once(sig, () => {
+    for (const child of servers) if (child.exitCode === null) child.kill("SIGKILL");
+    process.exit(130);
+  });
+}
 async function startApp(port, url, extraEnv) {
-  const child = spawn("npx", ["next", "start", "-p", String(port), "-H", "127.0.0.1"], {
+  const child = spawn(process.execPath, [NEXT_BIN, "start", "-p", String(port), "-H", "127.0.0.1"], {
     cwd: root,
     env: { ...env, ...extraEnv },
     stdio: "inherit",
   });
-  servers.push({ child, port });
+  servers.push(child);
   for (let i = 0; ; i++) {
+    if (child.exitCode !== null) throw new Error(`app on ${port} exited with ${child.exitCode}`);
     try {
       const r = await fetch(`${url}/login`);
       if (r.ok) return;
@@ -92,7 +120,7 @@ async function startApp(port, url, extraEnv) {
 let failed = false;
 try {
   console.log("e2e: building app against mocks");
-  await run("npx", ["next", "build"], env);
+  await run(process.execPath, [NEXT_BIN, "build"], env);
 
   await Promise.all([
     startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url) }),
@@ -100,11 +128,15 @@ try {
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
   ]);
 
-  await run("node", ["--test", "--test-concurrency=1", "e2e/app.test.mjs"], {
+  // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs"];
+  await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
     E2E_EMAIL: email,
     E2E_PASSWORD: password,
+    E2E_EMAIL2: email2,
+    E2E_PASSWORD2: password2,
     E2E_SUPABASE_URL: supabase.url,
     E2E_CLAUDE_URL: claude.url,
     E2E_BARE_URL: bareUrl,
@@ -117,11 +149,7 @@ try {
   failed = true;
   console.error(String(e?.message ?? e));
 } finally {
-  for (const { child, port } of servers) {
-    child.kill("SIGTERM");
-    // npx spawns a child; make sure the listening process is gone.
-    spawn("pkill", ["-f", `next start -p ${port}`], { stdio: "ignore" });
-  }
+  await Promise.all(servers.map(stop));
   await supabase.close();
   await claude.close();
   await shopify.close();
