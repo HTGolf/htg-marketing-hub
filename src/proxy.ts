@@ -8,7 +8,9 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const isLogin = request.nextUrl.pathname === "/login";
+  const pathname = request.nextUrl.pathname;
+  const isLogin = pathname === "/login";
+  const isPublic = isLogin || pathname === "/auth/confirm";
 
   let response = NextResponse.next({ request });
   let signedIn = false;
@@ -32,7 +34,15 @@ export async function proxy(request: NextRequest) {
     signedIn = Boolean(data.user);
   }
 
-  if (!signedIn && !isLogin) {
+  // PKCE links land on / or /login with ?code=...; hand them to the confirm route.
+  const code = request.nextUrl.searchParams.get("code");
+  if (!signedIn && code && (pathname === "/" || isLogin)) {
+    const confirm = new URL("/auth/confirm", request.url);
+    confirm.searchParams.set("code", code);
+    return NextResponse.redirect(confirm);
+  }
+
+  if (!signedIn && !isPublic) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     // Carry over any cookies cleared during the refresh.
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);

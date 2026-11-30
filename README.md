@@ -8,7 +8,8 @@ PDF brief to hand to a videographer.
 Stack: Next.js (App Router, TypeScript, Tailwind), Supabase (auth + Postgres), Anthropic Claude API
 (server-side only), `@react-pdf/renderer`.
 
-Phase 2 (sales and ads numbers) is not built yet; the Home page has a placeholder card.
+Phase 2 (sales and ads numbers) is not built yet; the Home page shows labelled Performance tiles that say which
+connection each number needs. No figures are shown until real data is connected.
 
 ## Local setup
 
@@ -25,8 +26,10 @@ Environment variables (never commit real values):
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase dashboard, Project Settings, API |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page (the anon/public key) |
 | `ANTHROPIC_API_KEY` | Anthropic Console. Server-side only, never exposed to the browser |
+| `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 
-The app builds and the checks run without any of these set.
+The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows
+"AI isn't connected yet" and the Settings page says the AI connection is missing.
 
 ## Supabase setup
 
@@ -37,6 +40,26 @@ The app builds and the checks run without any of these set.
 3. Authentication, Users: create each team member (Add user, with email and password, tick "Auto confirm").
 4. Authentication, Sign In / Providers (or Settings): turn OFF "Allow new users to sign up". The app has no
    sign-up page and access is by invitation only.
+
+## Team logins
+
+Team members set their own passwords through an emailed link. There is no sign-up page.
+
+1. The default Supabase email templates work out of the box. Their links go through Supabase and land on
+   `/login`, where the app picks up the session (URL fragment or `?code=`) and sends the user to `/set-password`.
+2. Optional: custom templates using `token_hash` need custom SMTP (Supabase will not let you edit templates
+   without it). If you set that up, point the links at:
+   - "Invite user": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
+   - "Reset password": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+   Both styles keep working side by side.
+   In Authentication, URL Configuration, the Site URL must be the deployed Vercel URL in either case, or the
+   links will point at the wrong place.
+3. Send invites from Authentication, Users, Invite user. The invitee clicks the link, lands on
+   `/set-password`, picks a password (minimum 10 characters) and is signed in.
+4. Forgotten passwords: "Forgot password?" on the login page sends the Reset password email. The page shows
+   the same confirmation whether or not the email exists.
+
+Expired or already-used links redirect to `/login` with a message asking for a new one.
 
 ## Spend cap
 
@@ -60,4 +83,20 @@ npm run build
 npx tsc --noEmit
 npm run lint
 npm test
+npm run e2e
 ```
+
+## End-to-end tests
+
+`npm run e2e` exercises the real app in Chromium with no real credentials. `e2e/mock-supabase.mjs` imitates
+the parts of Supabase Auth and PostgREST the app uses (in-memory data, seeded with the brand vision from the
+migration and a generated test user) and `e2e/mock-claude.mjs` imitates the Anthropic Messages API. The app
+reaches them only through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`ANTHROPIC_API_KEY`, and the SDK's `ANTHROPIC_BASE_URL`); there is no test mode in `src/`.
+
+`e2e/run.mjs` picks free ports, generates a throwaway email and password, runs `next build` against the mocks,
+starts the app, then runs `e2e/app.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
+is off). It covers login redirect and errors, sign in/out, item creation, generation (all and per section),
+shot list edits, status, PDF export, brand edit, settings cap and spend-cap refusal. Full-page screenshots of
+every screen at 1440x900 and 390x844 plus `brief.pdf` are written to `E2E_SHOTS_DIR` (default is the session
+scratchpad `shots/` folder). The build overwrites `.next`, so run `npm run build` again before deploying locally.

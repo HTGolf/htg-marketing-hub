@@ -21,3 +21,21 @@ export const STATUSES = ["Idea", "Planned", "Shooting", "Editing", "Live"] as co
 export type Category = (typeof CATEGORIES)[number];
 export type ProductLine = (typeof PRODUCT_LINES)[number];
 export type Status = (typeof STATUSES)[number];
+
+export const CHANNELS = [
+  "Social ads",
+  "Google and search ads",
+  "TV ads",
+  "Email",
+  "Organic social",
+  "Other promotion",
+] as const;
+
+export const ENTRY_STATUSES = ["Planned", "Live", "Done"] as const;
+
+export type Channel = (typeof CHANNELS)[number];
+export type EntryStatus = (typeof ENTRY_STATUSES)[number];
+
+/** Calendar filter values: every channel plus the derived "Shoot" entries. */
+export const CHANNEL_FILTERS = [...CHANNELS, "Shoot"] as const;
+export type ChannelFilter = (typeof CHANNEL_FILTERS)[number];
