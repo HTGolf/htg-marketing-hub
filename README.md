@@ -38,6 +38,22 @@ The app builds and the checks run without any of these set.
 4. Authentication, Sign In / Providers (or Settings): turn OFF "Allow new users to sign up". The app has no
    sign-up page and access is by invitation only.
 
+## Team logins
+
+Team members set their own passwords through an emailed link. There is no sign-up page.
+
+1. In Supabase, Authentication, Emails, edit the templates so the links go to this app:
+   - "Invite user": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
+   - "Reset password": `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+2. In Authentication, URL Configuration, the Site URL must be the deployed Vercel URL, or the links will
+   point at the wrong place.
+3. Send invites from Authentication, Users, Invite user. The invitee clicks the link, lands on
+   `/set-password`, picks a password (minimum 10 characters) and is signed in.
+4. Forgotten passwords: "Forgot password?" on the login page sends the Reset password email. The page shows
+   the same confirmation whether or not the email exists.
+
+Expired or already-used links redirect to `/login` with a message asking for a new one.
+
 ## Spend cap
 
 Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
