@@ -2,7 +2,7 @@ import Link from "next/link";
 import { signOut } from "@/app/login/actions";
 import { SidebarNav, TabBar } from "@/components/shell/nav";
 import { Wordmark } from "@/components/shell/wordmark";
-import { PlusIcon, SignOutIcon, UserIcon } from "@/components/ui/icons";
+import { PlusIcon, SettingsIcon, SignOutIcon, UserIcon } from "@/components/ui/icons";
 import { ToastProvider } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +65,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="absolute top-11 right-0 w-64 rounded-lg border border-line bg-paper p-4 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.25)]">
             <p className="eyebrow">Signed in</p>
             <p className="mt-1 truncate text-sm text-ink-2">{email}</p>
+            {/* A full page load, so the menu closes behind it. */}
+            <a href="/settings" className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-sm font-medium text-ink">
+              <SettingsIcon size={16} />
+              Settings
+            </a>
             <form action={signOut} className="mt-3 border-t border-line pt-3">
               <button className="inline-flex items-center gap-2 text-sm font-medium text-ink">
                 <SignOutIcon size={16} />

@@ -22,4 +22,11 @@ describe("markdown", () => {
     expect(html).not.toContain("javascript:");
     expect(html).toContain('href="https://example.com"');
   });
+
+  it("links same-site paths in place but never protocol-relative or odd paths", () => {
+    const html = renderToStaticMarkup(<Markdown source={"[plan](/items/abc-123) [bad](//evil.example) [odd](/x\"onclick)"} />);
+    expect(html).toContain('<a href="/items/abc-123">plan</a>');
+    expect(html).not.toContain("evil.example");
+    expect(html).not.toContain("onclick=");
+  });
 });

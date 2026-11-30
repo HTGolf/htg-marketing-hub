@@ -371,3 +371,24 @@ body {
     @apply shrink-0;
   }
 }
+
+/* Assistant replies: the same Markdown styles, sized for a chat thread. */
+@layer components {
+  .md-chat {
+    @apply leading-[1.7];
+  }
+  .md-chat > * + * {
+    @apply mt-3;
+  }
+  .md-chat p,
+  .md-chat ul,
+  .md-chat ol {
+    @apply max-w-none;
+  }
+  .md-chat [data-level] {
+    @apply mt-5 border-t-0 pt-0 text-[0.8125rem] font-semibold tracking-[0.08em] text-ink uppercase;
+  }
+  .md-chat > [data-level]:first-child {
+    @apply mt-0;
+  }
+}

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrandIcon, CalendarIcon, HomeIcon, ItemsIcon, SettingsIcon } from "@/components/ui/icons";
+import { BrandIcon, CalendarIcon, ChatIcon, HomeIcon, ItemsIcon, SettingsIcon } from "@/components/ui/icons";
 
+// Phones show five tabs; Settings lives in the account menu there (see the app layout).
 const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/items", label: "Items", Icon: ItemsIcon },
-  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
-  { href: "/brand", label: "Brand", Icon: BrandIcon },
-  { href: "/settings", label: "Settings", Icon: SettingsIcon },
+  { href: "/", label: "Home", Icon: HomeIcon, phone: true },
+  { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon, phone: true },
+  { href: "/assistant", label: "Assistant", Icon: ChatIcon, phone: true },
+  { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
+  { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -54,7 +56,7 @@ export function TabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5">
-        {NAV.map(({ href, label, Icon }) => {
+        {NAV.filter((n) => n.phone).map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (
             <Link
