@@ -2,10 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Performance, PerformanceSkeleton, UpdatedPill } from "@/components/metrics/performance";
 import { RangeControl } from "@/components/metrics/range-control";
-import { ArrowRightIcon, CalendarIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon, ItemsIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { ChannelDot, CHANNEL_STYLE } from "@/components/calendar/channel";
-import { StatusDot, StatusPill } from "@/components/ui/status";
+import { StatusPill } from "@/components/ui/status";
 import { getSpendStatus } from "@/lib/ai/run";
 import { CALENDAR_SETUP_MESSAGE, entryToItem, monthKey, monthOf, shootsToItems, upNext } from "@/lib/calendar";
 import { loadEntries } from "@/lib/calendar-data";
@@ -73,6 +73,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
   const nextDays = next?.shoot_date ? daysBetween(today, next.shoot_date) : null;
 
+  const statusColor: Record<Status, string> = {
+    Idea: "[--c:var(--status-idea)]",
+    Planned: "[--c:var(--status-planned)]",
+    Shooting: "[--c:var(--status-shooting)]",
+    Editing: "[--c:var(--status-editing)]",
+    Live: "[--c:var(--status-live)]",
+  };
+
   return (
     <div>
       <PageHeader
@@ -103,38 +111,53 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       ) : null}
 
+      <SectionHeading
+        title="Production"
+        aside={
+          <Link href="/calendar" className="link-arrow">
+            Open calendar
+            <ArrowRightIcon size={15} />
+          </Link>
+        }
+      />
+
       {/* Hero: next shoot */}
-      <section
-        aria-labelledby="next-h"
-        className="relative overflow-hidden rounded-xl bg-night text-night-fg"
-      >
-        <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-brand" />
-        <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end lg:p-10">
+      <section aria-labelledby="next-h" className="card bloom relative overflow-hidden">
+        <span aria-hidden className="viewfinder" />
+        <div className="relative grid gap-8 p-6 sm:p-9 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:px-10">
           <div className="min-w-0">
-            <p id="next-h" className="text-[0.6875rem] font-semibold tracking-[0.18em] text-night-muted uppercase">
+            <p id="next-h" className="eyebrow flex items-center gap-2">
+              <span
+                aria-hidden
+                className={`h-2 w-2 rounded-full ${next ? "bg-brand-hi shadow-[0_0_10px_var(--brand-glow)]" : "bg-faint"}`}
+              />
               Next shoot
+              {next ? null : <span className="text-faint">· Standby</span>}
             </p>
             {next ? (
               <>
-                <h2 className="mt-3 font-serif text-[2rem] leading-[1.08] font-medium tracking-[-0.01em] sm:text-[2.75rem]">
-                  <Link href={`/items/${next.id}`} className="rounded-sm hover:underline hover:decoration-1 hover:underline-offset-8">
+                <h2 className="mt-3 text-[2rem] leading-[1.04] font-[650] tracking-[-0.04em] text-balance sm:text-[2.75rem]">
+                  <Link
+                    href={`/items/${next.id}`}
+                    className="rounded-sm decoration-brand-hi decoration-2 underline-offset-8 hover:underline"
+                  >
                     {next.title}
                   </Link>
                 </h2>
-                <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-night-muted">
+                <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-fg-2">
                   <div className="flex items-center gap-2">
                     <dt className="sr-only">Shoot date</dt>
-                    <CalendarIcon size={16} />
+                    <CalendarIcon size={16} className="text-muted" />
                     <dd>
-                      <span className="text-night-fg">{formatDate(next.shoot_date)}</span>
+                      <span className="font-medium text-fg">{formatDate(next.shoot_date)}</span>
                       {nextDays !== null ? <span>, {relativeDays(nextDays)}</span> : null}
                     </dd>
                   </div>
                   {next.shoot_location ? (
                     <div className="flex items-center gap-2">
                       <dt className="sr-only">Location</dt>
-                      <PinIcon size={16} />
-                      <dd className="text-night-fg">{next.shoot_location}</dd>
+                      <PinIcon size={16} className="text-muted" />
+                      <dd className="text-fg">{next.shoot_location}</dd>
                     </div>
                   ) : null}
                   <div className="flex items-center gap-2">
@@ -147,10 +170,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </>
             ) : (
               <>
-                <h2 className="mt-3 font-serif text-[2rem] leading-[1.08] font-medium sm:text-[2.5rem]">
+                <h2 className="mt-3 text-[2rem] leading-[1.04] font-[650] tracking-[-0.04em] sm:text-[2.5rem]">
                   Nothing on the calendar
                 </h2>
-                <p className="mt-3 text-sm text-night-muted">No upcoming shoot dates set.</p>
+                <p className="mt-3 max-w-xl text-[0.9375rem] text-fg-2">
+                  No upcoming shoot dates set. Add a shoot date to an item to see it here.
+                </p>
               </>
             )}
             <div className="mt-7 flex flex-wrap gap-3">
@@ -160,35 +185,31 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   <ArrowRightIcon size={16} />
                 </Link>
               ) : null}
-              <Link
-                href="/items/new"
-                className="btn border border-night-line text-night-fg hover:border-night-muted hover:bg-night-2"
-              >
+              <Link href="/items/new" className={next ? "btn-secondary" : "btn-primary"}>
                 <PlusIcon size={16} />
                 New item
               </Link>
             </div>
           </div>
           {next && nextDays !== null && nextDays >= 0 ? (
-            <div className="hidden border-l border-night-line pl-10 text-right lg:block" aria-hidden>
-              <p className="font-serif text-[5.5rem] leading-none font-medium tabular-nums">{nextDays}</p>
-              <p className="mt-2 text-sm text-night-muted">{nextDays === 1 ? "day to go" : "days to go"}</p>
+            <div className="hidden border-l border-line pl-10 text-right lg:block" aria-hidden>
+              <p className="num text-[5.5rem] leading-none">{nextDays}</p>
+              <p className="mt-2 font-mono text-[0.75rem] tracking-[0.08em] text-muted uppercase">
+                {nextDays === 1 ? "day to go" : "days to go"}
+              </p>
             </div>
           ) : null}
         </div>
       </section>
 
       {/* Up next: shoots and calendar entries across channels */}
-      <section aria-labelledby="soon-h" className="mt-12" data-testid="up-next">
-        <SectionHeading
-          id="soon-h"
-          title="Up next"
-          aside={
-            <Link href="/calendar" className="btn-link text-[0.8125rem]">
-              Open calendar
-            </Link>
-          }
-        />
+      <section aria-labelledby="soon-h" className="card mt-4 p-5 sm:p-6" data-testid="up-next">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 id="soon-h" className="panel-title">
+            Up next
+          </h2>
+          <span className="text-[0.78125rem] text-muted">Shoots and calendar entries</span>
+        </div>
         {!calendar.ok && calendar.missing ? (
           <Banner tone="info" role="status">
             {CALENDAR_SETUP_MESSAGE}
@@ -204,7 +225,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             .
           </p>
         ) : (
-          <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line lg:grid lg:auto-cols-fr lg:grid-flow-col lg:divide-x lg:divide-y-0">
+          <ol className="grid gap-2 lg:auto-cols-fr lg:grid-flow-col">
             {soon.map((it) => {
               const when = it.start < today ? today : it.start;
               const days = daysBetween(today, when);
@@ -214,16 +235,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <li key={it.key} className="min-w-0">
                   <Link
                     href={link}
-                    className={`group flex h-full flex-col gap-1 border-l-[3px] bg-paper px-4 py-3.5 hover:bg-surface lg:px-5 lg:py-4 ${CHANNEL_STYLE[it.channel].rule}`}
+                    className={`group flex h-full flex-col gap-1.5 rounded-lg border border-line border-l-[3px] bg-sunken px-4 py-3.5 transition-colors duration-200 hover:border-line-strong hover:bg-panel-2 ${CHANNEL_STYLE[it.channel].rule}`}
                   >
-                    <span className="text-[0.6875rem] font-semibold tracking-[0.1em] text-muted uppercase">
+                    <span className="text-[0.6875rem] font-semibold tracking-[0.1em] text-muted uppercase tabular-nums">
                       {formatShortDate(when)}
                       {it.end > it.start ? ` to ${formatShortDate(it.end)}` : ""}
-                      {days !== null ? <span className="font-medium tracking-normal normal-case"> · {relativeDays(days)}</span> : null}
+                      {days !== null ? (
+                        <span className="font-medium tracking-normal normal-case"> · {relativeDays(days)}</span>
+                      ) : null}
                     </span>
-                    <span className="truncate font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:underline-offset-4">
-                      {it.title}
-                    </span>
+                    <span className="truncate font-medium text-fg">{it.title}</span>
                     <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
                       <ChannelDot channel={it.channel} />
                       <span className="truncate">{it.kind === "shoot" ? "Shoot" : it.channel}</span>
@@ -236,56 +257,101 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
       </section>
 
-      {/* Pipeline */}
-      <section aria-labelledby="pipeline-h" className="mt-12">
-        <SectionHeading
-          id="pipeline-h"
-          title="Pipeline"
-          aside={
-            <Link href="/items" className="btn-link text-[0.8125rem]">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {/* Pipeline */}
+        <section aria-labelledby="pipeline-h" className="card p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 id="pipeline-h" className="panel-title">
+              Pipeline
+            </h2>
+            <Link href="/items" className="link-arrow">
               All items
+              <ArrowRightIcon size={15} />
             </Link>
-          }
-        />
-        <ol className="grid grid-cols-5 overflow-hidden rounded-lg border border-line">
-          {STATUSES.map((s, i) => (
-            <li key={s} className={i > 0 ? "border-l border-line" : ""}>
-              <Link
-                href={`/items?status=${encodeURIComponent(s)}`}
-                className="group block h-full px-2 py-4 transition-colors hover:bg-surface sm:px-5 sm:py-5"
-                aria-label={`${counts.get(s) ?? 0} ${s}`}
-              >
-                <span className="block font-serif text-[1.75rem] leading-none font-medium tabular-nums sm:text-[2.5rem]">
-                  {counts.get(s) ?? 0}
-                </span>
-                <span className="mt-2 flex items-center gap-1.5 text-[0.6875rem] text-muted sm:text-sm">
-                  <span className="hidden sm:inline-flex">
-                    <StatusDot status={s} />
+          </div>
+          <ol className="grid gap-0 sm:grid-cols-5 sm:gap-2">
+            {STATUSES.map((s) => (
+              <li key={s}>
+                <Link
+                  href={`/items?status=${encodeURIComponent(s)}`}
+                  className={`group flex h-full min-h-11 flex-row-reverse items-center justify-between border-b border-line px-0.5 py-2.5 transition-colors duration-200 sm:flex-col sm:items-start sm:justify-start sm:rounded-lg sm:border sm:bg-sunken sm:px-4 sm:pt-4 sm:pb-3.5 sm:hover:border-line-strong sm:hover:bg-panel ${statusColor[s]}`}
+                  aria-label={`${counts.get(s) ?? 0} ${s}`}
+                >
+                  <span className="num text-xl leading-none sm:text-[2.125rem]">{counts.get(s) ?? 0}</span>
+                  <span className="flex items-center gap-2 text-sm text-fg-2 group-hover:text-fg sm:mt-2.5 sm:text-[0.8125rem]">
+                    <span aria-hidden className="h-[7px] w-[7px] rounded-full bg-(--c) shadow-[0_0_8px_var(--c)]" />
+                    {s}
                   </span>
-                  <span className="group-hover:text-ink">{s}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
+        {/* AI spend */}
+        <section aria-labelledby="spend-h" className="card relative p-5 sm:p-6">
+          <h2 id="spend-h" className="panel-title mb-4">
+            AI spend this month
+          </h2>
+          {spend ? (
+            <div>
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="num text-[2.25rem] leading-none">{formatUsd(spend.spentUsd)}</span>
+                <span className="text-sm text-muted">of {formatBudget(spend.capUsd)} cap</span>
+              </p>
+              <div
+                className="mt-5 h-2 overflow-hidden rounded-full bg-chart-track"
+                role="meter"
+                aria-label="Share of monthly cap used"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(pct)}
+              >
+                <div
+                  className={`h-full rounded-full ${spend.allowed ? "bg-fg" : "bg-bad"}`}
+                  style={{ width: `${Math.max(pct, spend.spentUsd > 0 ? 1.5 : 0)}%` }}
+                />
+              </div>
+              {!spend.allowed ? (
+                <p className="mt-3 text-sm font-medium text-bad">Cap reached. AI generation is paused.</p>
+              ) : (
+                <p className="mt-3 flex flex-wrap justify-between gap-x-3 text-[0.8125rem] text-muted tabular-nums">
+                  <span>{formatUsd(spend.remainingUsd)} left</span>
+                  <span>Resets {formatShortDate(nextMonthStart(today))}</span>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Spend is unavailable right now.</p>
+          )}
+          <Link href="/settings" className="link-arrow absolute top-5 right-5 sm:top-6 sm:right-6">
+            Change cap
+          </Link>
+        </section>
+
         {/* Recent items */}
-        <section aria-labelledby="recent-h" className="min-w-0">
-          <SectionHeading id="recent-h" title="Recent items" />
+        <section aria-labelledby="recent-h" className="card min-w-0 p-5 sm:p-6">
+          <div className="mb-2 flex items-center justify-between gap-4">
+            <h2 id="recent-h" className="panel-title">
+              Recent items
+            </h2>
+            {recent.length > 0 ? (
+              <Link href="/items" className="link-arrow">
+                All items
+                <ArrowRightIcon size={15} />
+              </Link>
+            ) : null}
+          </div>
           {recent.length > 0 ? (
             <ul className="divide-y divide-line">
               {recent.map((r) => (
                 <li key={r.id}>
                   <Link
                     href={`/items/${r.id}`}
-                    className="group -mx-3 flex items-center justify-between gap-4 rounded-md px-3 py-3.5 hover:bg-surface"
+                    className="group -mx-3 flex items-center justify-between gap-4 rounded-md px-3 py-3.5 transition-colors duration-200 hover:bg-panel-2"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-ink group-hover:underline group-hover:decoration-line-strong group-hover:underline-offset-4">
-                        {r.title}
-                      </span>
+                      <span className="block truncate font-medium text-fg">{r.title}</span>
                       <span className="mt-0.5 block truncate text-[0.8125rem] text-muted">
                         {r.category} · {r.product_line}
                         {r.shoot_date ? ` · Shoot ${formatShortDate(r.shoot_date)}` : ""}
@@ -297,10 +363,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               ))}
             </ul>
           ) : (
-            <div className="rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
-              <p className="font-serif text-xl">No items yet</p>
-              <p className="mt-1 text-sm text-muted">Capture an idea and the Creative Director will plan it.</p>
-              <Link href="/items/new" className="btn-dark mt-5">
+            <div className="flex flex-col items-center px-4 py-8 text-center">
+              <span className="empty-icon" aria-hidden>
+                <ItemsIcon size={20} />
+              </span>
+              <p className="empty-title">No items yet</p>
+              <p className="empty-text">Capture an idea and the Creative Director will plan it.</p>
+              <Link href="/items/new" className="btn-primary mt-5">
                 <PlusIcon size={16} />
                 Create your first item
               </Link>
@@ -308,83 +377,41 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           )}
         </section>
 
-        <div className="space-y-12">
-          {/* AI spend */}
-          <section aria-labelledby="spend-h">
-            <h2
-              id="spend-h"
-              className="mb-4 border-b border-line pb-3 text-[0.8125rem] font-semibold tracking-[0.08em] text-ink uppercase"
-            >
-              AI spend this month
-            </h2>
-            {spend ? (
-              <div>
-                <p className="flex items-baseline gap-2">
-                  <span className="font-serif text-[2.25rem] leading-none font-medium tabular-nums">
-                    {formatUsd(spend.spentUsd)}
-                  </span>
-                  <span className="text-sm text-muted">of {formatBudget(spend.capUsd)} cap</span>
-                </p>
-                <div
-                  className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2"
-                  role="meter"
-                  aria-label="Share of monthly cap used"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(pct)}
-                >
-                  <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(pct, spend.spentUsd > 0 ? 1.5 : 0)}%` }} />
-                </div>
-                {!spend.allowed ? (
-                  <p className="mt-3 text-sm font-medium text-brand-strong">Cap reached. AI generation is paused.</p>
-                ) : (
-                  <p className="mt-3 text-[0.8125rem] text-muted">
-                    {formatUsd(spend.remainingUsd)} left · resets {formatShortDate(nextMonthStart(today))}
-                  </p>
-                )}
-                <Link href="/settings" className="btn-link mt-3 text-[0.8125rem]">
-                  Change cap
-                </Link>
-              </div>
-            ) : (
-              <p className="text-sm text-muted">Spend is unavailable right now.</p>
-            )}
-          </section>
-
-          {/* Upcoming shoots after the next one */}
-          <section aria-labelledby="upcoming-h" id="upcoming">
-            <SectionHeading id="upcoming-h" title="Later shoots" />
-            {later.length > 0 ? (
-              <ul className="space-y-4">
-                {later.map((u) => (
-                  <li key={u.id} className="flex gap-4">
-                    <span className="w-12 shrink-0 border-r border-line pr-3 text-right">
-                      <span className="block text-[0.6875rem] font-semibold tracking-[0.1em] text-muted uppercase">
+        {/* Upcoming shoots after the next one */}
+        <section aria-labelledby="upcoming-h" id="upcoming" className="card p-5 sm:p-6">
+          <h2 id="upcoming-h" className="panel-title mb-4">
+            Later shoots
+          </h2>
+          {later.length > 0 ? (
+            <ul className="space-y-2">
+              {later.map((u) => (
+                <li key={u.id}>
+                  <Link
+                    href={`/items/${u.id}`}
+                    className="group -mx-2 flex items-center gap-3.5 rounded-md px-2 py-2 transition-colors duration-200 hover:bg-panel-2"
+                  >
+                    <span className="well flex w-12 shrink-0 flex-col items-center py-1.5">
+                      <span className="text-[0.625rem] font-semibold tracking-[0.12em] text-muted uppercase">
                         {formatShortDate(u.shoot_date).split(" ")[0]}
                       </span>
-                      <span className="block font-serif text-xl leading-tight tabular-nums">
-                        {formatShortDate(u.shoot_date).split(" ")[1]}
-                      </span>
+                      <span className="num text-lg leading-tight">{formatShortDate(u.shoot_date).split(" ")[1]}</span>
                     </span>
                     <span className="min-w-0">
-                      <Link href={`/items/${u.id}`} className="block truncate font-medium hover:underline hover:underline-offset-4">
-                        {u.title}
-                      </Link>
+                      <span className="block truncate font-medium text-fg">{u.title}</span>
                       <span className="block truncate text-[0.8125rem] text-muted">
                         {formatDate(u.shoot_date)}
                         {u.shoot_location ? ` · ${u.shoot_location}` : ""}
                       </span>
                     </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted">{next ? "Nothing else scheduled yet." : "No shoots scheduled."}</p>
-            )}
-          </section>
-        </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">{next ? "Nothing else scheduled yet." : "No shoots scheduled."}</p>
+          )}
+        </section>
       </div>
-
     </div>
   );
 }
