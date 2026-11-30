@@ -8,7 +8,8 @@ PDF brief to hand to a videographer.
 Stack: Next.js (App Router, TypeScript, Tailwind), Supabase (auth + Postgres), Anthropic Claude API
 (server-side only), `@react-pdf/renderer`.
 
-Phase 2 (sales and ads numbers) is not built yet; the Home page has a placeholder card.
+Phase 2 (sales and ads numbers) is not built yet; the Home page shows labelled Performance tiles that say which
+connection each number needs. No figures are shown until real data is connected.
 
 ## Local setup
 
@@ -25,8 +26,10 @@ Environment variables (never commit real values):
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase dashboard, Project Settings, API |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page (the anon/public key) |
 | `ANTHROPIC_API_KEY` | Anthropic Console. Server-side only, never exposed to the browser |
+| `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 
-The app builds and the checks run without any of these set.
+The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows
+"AI isn't connected yet" and the Settings page says the AI connection is missing.
 
 ## Supabase setup
 

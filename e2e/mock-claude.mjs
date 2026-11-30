@@ -58,6 +58,7 @@ const brandCheck = {
 /** requests is exposed so tests can assert on what the app sent. */
 export function start({ port = 0 } = {}) {
   const requests = [];
+  let delayMs = 0;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -70,7 +71,13 @@ export function start({ port = 0 } = {}) {
       if (url.pathname === "/__requests") return send(200, requests);
       if (url.pathname === "/__reset") {
         requests.length = 0;
+        delayMs = 0;
         return send(200, { ok: true });
+      }
+      // Test control: slow responses down so the UI's in-progress state can be observed.
+      if (url.pathname === "/__delay") {
+        delayMs = Number(url.searchParams.get("ms") ?? 0) || 0;
+        return send(200, { delayMs });
       }
       if (url.pathname !== "/v1/messages" || req.method !== "POST") {
         return send(404, { type: "error", error: { type: "not_found_error", message: "not found" } });
@@ -101,7 +108,7 @@ export function start({ port = 0 } = {}) {
         const n = Object.keys(out).length;
         usage = { input_tokens: 6840, output_tokens: 1400 * n, cache_read_input_tokens: 0, cache_creation_input_tokens: 4200 };
       }
-      send(200, {
+      setTimeout(() => send(200, {
         id: "msg_" + crypto.randomBytes(10).toString("hex"),
         type: "message",
         role: "assistant",
@@ -110,7 +117,7 @@ export function start({ port = 0 } = {}) {
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { ...usage, service_tier: "standard" },
-      });
+      }), delayMs);
     });
   });
   return new Promise((resolve) => {
