@@ -13,10 +13,18 @@ export class AiConfigError extends Error {
   }
 }
 
+/** Shown to the team when the server has no Anthropic key. */
+export const AI_NOT_CONNECTED_MESSAGE = "AI isn't connected yet. Add ANTHROPIC_API_KEY in Vercel and redeploy.";
+
+/** True when the server has an Anthropic API key. Checked before any AI work starts. */
+export function isAiConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.ANTHROPIC_API_KEY && env.ANTHROPIC_API_KEY.trim());
+}
+
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new AiConfigError("ANTHROPIC_API_KEY is not set on the server.");
+  if (!isAiConfigured()) {
+    throw new AiConfigError(AI_NOT_CONNECTED_MESSAGE);
   }
   client ??= new Anthropic();
   return client;

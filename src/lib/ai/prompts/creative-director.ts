@@ -27,6 +27,7 @@ locations: exactly 3 options, each { name, why_it_fits, what_to_shoot, check_bef
 
 shot_list: an ordered array of shots, each { number, scene, framing, action, talent, product, props, est_minutes, priority }.
 - number starts at 1 and increases by 1.
+- scene names the place first, then any detail after a comma (for example "Practice green, golden hour"). Use exactly the same place name for every shot at the same spot so the list groups by scene.
 - priority is "must" for shots the piece cannot work without and "nice" for extras if time allows.
 - est_minutes is a realistic number of minutes of shoot time for that setup.
 - Respect the shoot time that the item implies (a short practice-area rental means a tight, prioritised list). Mark clearly what to shoot first.
