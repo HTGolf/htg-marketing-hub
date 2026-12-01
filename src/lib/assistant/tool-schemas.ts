@@ -19,6 +19,29 @@ const id = (what: string) => z.guid(`${what} must be an id from a list or get to
 const optionalClearable = (s: z.ZodString, what: string) =>
   s.nullable().optional().describe(`${what}. null clears it; leave it out to keep the current value`);
 
+const briefText = (what: string) => z.string().trim().max(1000).describe(what);
+/** The optional in-depth brief. On create every field is optional; on update null clears a field. */
+const briefCreate = z
+  .object({
+    goal: briefText("What this should achieve").optional(),
+    audience: briefText("Who it is for").optional(),
+    key_message: briefText("The one thing they should take away").optional(),
+    tone: briefText("Tone and feel").optional(),
+    must_include: briefText("Things that must be in it").optional(),
+    must_avoid: briefText("Things to keep out").optional(),
+    placements: briefText("Where it will run (platforms, placements)").optional(),
+    format: briefText("Length or format, e.g. 30s hero + 15s cutdown").optional(),
+    talent: briefText("Talent available").optional(),
+    constraints: briefText("Budget or constraints").optional(),
+    notes: briefText("Anything else").optional(),
+  })
+  .strict()
+  .describe("Optional in-depth brief. Fill only what the user actually told you.");
+const briefUpdate = z
+  .object(Object.fromEntries(Object.entries(briefCreate.shape).map(([k, v]) => [k, (v as z.ZodOptional<z.ZodString>).unwrap().nullable().optional()])))
+  .strict()
+  .describe("Brief fields to change. Send only the ones that change; null clears one. Other brief fields are kept.");
+
 export const readSchemas = {
   get_performance: z
     .object({
@@ -51,6 +74,7 @@ export const readSchemas = {
       path: ["to"],
     }),
   get_brand_vision: z.object({}).strict(),
+  list_item_photos: z.object({ item_id: id("Item") }).strict(),
 };
 
 export const writeSchemas = {
@@ -63,6 +87,7 @@ export const writeSchemas = {
       shoot_date: isoDate("Shoot date").optional(),
       shoot_location: z.string().trim().max(300).optional(),
       deliverables: z.string().trim().max(1000).optional().describe("e.g. 60s hero, 3 cutdowns, vertical social"),
+      brief: briefCreate.optional(),
     })
     .strict(),
   update_item: z
@@ -76,6 +101,7 @@ export const writeSchemas = {
       shoot_date: isoDate("Shoot date").nullable().optional().describe("Shoot date, YYYY-MM-DD. null clears it"),
       shoot_location: optionalClearable(z.string().trim().max(300), "Shoot location"),
       deliverables: optionalClearable(z.string().trim().max(1000), "Deliverables"),
+      brief: briefUpdate.optional(),
     })
     .strict()
     .refine((v) => Object.keys(v).length > 1, { message: "Give at least one field to change" }),
@@ -163,12 +189,14 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     "One item's full plan: idea, details, the Creative Director's concept, location options, shot list and the brand check. Call it before advising on or changing a specific item.",
   list_calendar:
     "Calendar entries (ads, emails, social, promotions) and shoot dates that overlap a date range. Call it for questions about what is planned when.",
+  list_item_photos:
+    "An item's reference photos: caption, tag (look and feel, location, talent and wardrobe, product, shot idea), whether it is an upload or an AI example, and when it was added. Text only, no images. Call it when the user asks what references an item has.",
   get_brand_vision:
     "The full brand vision. Its text is already in your instructions; call this only if the user asks to see or quote it exactly.",
   create_item:
-    "Create a new marketing item (status starts as Idea). Needs the user's approval: they see a card and nothing happens until they approve.",
+    "Create a new marketing item (status starts as Idea), optionally with an in-depth brief (goal, audience, key message, tone, must include/avoid, placements, length or format, talent, constraints, notes). Needs the user's approval: they see a card and nothing happens until they approve.",
   update_item:
-    "Change an item's title, category, product line, idea, status, shoot date, shoot location or deliverables. Send only the fields that change. Needs the user's approval.",
+    "Change an item's title, category, product line, idea, status, shoot date, shoot location, deliverables or brief fields. Send only the fields that change. Needs the user's approval.",
   create_calendar_entry:
     "Add an entry to the marketing calendar (an ad flight, email, social post or promotion). Needs the user's approval.",
   update_calendar_entry:

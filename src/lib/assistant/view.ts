@@ -42,6 +42,8 @@ export function activityLabel(name: string | null, input: Record<string, unknown
         : "Checked the calendar";
     case "get_brand_vision":
       return "Read the brand vision";
+    case "list_item_photos":
+      return "Looked at an item's reference photos";
     default:
       return name && isWriteTool(name) ? "Couldn't prepare that change" : "Looked something up";
   }

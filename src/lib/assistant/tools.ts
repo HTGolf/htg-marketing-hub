@@ -11,6 +11,7 @@ import { SpendCapError } from "@/lib/ai/spend-cap";
 import { entryToItem, overlaps, shootsToItems } from "@/lib/calendar";
 import { getCalendarEntry, loadEntries, saveCalendarEntry } from "@/lib/calendar-data";
 import { insertItem, updateItem } from "@/lib/items-data";
+import { loadPhotoRows } from "@/lib/photos-data";
 import type { MarketingItem } from "@/lib/types";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { performanceSnapshot } from "./performance";
@@ -86,6 +87,24 @@ export async function runReadTool(supabase: ServerSupabase, name: ReadToolName, 
         .filter(() => !channel || channel === "Shoot")
         .map((s) => ({ item_id: s.itemId, title: s.title, shoot_date: s.start }));
       return ok({ from, to, entries: channel === "Shoot" ? [] : entries, shoots: shootDays });
+    }
+
+    case "list_item_photos": {
+      const item = await getItem(supabase, String(input.item_id));
+      if (!item) return fail("No item with that id. Use list_items to find it.");
+      const loaded = await loadPhotoRows(supabase, item.id);
+      if (!loaded.ok) return fail(loaded.missing ? "Reference photos aren't set up yet (migration 0004 has not been run)." : loaded.message);
+      return ok({
+        item: item.title,
+        total: loaded.rows.length,
+        photos: loaded.rows.map((p) => ({
+          caption: p.caption || null,
+          tag: p.tag,
+          source: p.source === "generated" ? "AI example" : "upload",
+          status: p.status,
+          added: p.created_at.slice(0, 10),
+        })),
+      });
     }
 
     case "get_brand_vision": {

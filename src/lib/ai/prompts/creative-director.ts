@@ -1,3 +1,4 @@
+import { formatBriefForPrompt, type Brief } from "@/lib/brief";
 import type { SectionKey } from "../schemas";
 
 /** Stable role instructions. Keep this text static so the prompt cache prefix stays byte-identical. */
@@ -33,6 +34,10 @@ shot_list: an ordered array of shots, each { number, scene, framing, action, tal
 - Respect the shoot time that the item implies (a short practice-area rental means a tight, prioritised list). Mark clearly what to shoot first.
 - Cover the deliverables listed in the item (for example a hero cut, cutdowns and vertical social) by noting framing needs such as vertical safe areas where relevant.
 
+Brief, clarifications and reference photos:
+- The team's brief and their answers to clarifying questions are requirements: honour the goal, audience, key message, placements, format, talent and constraints they give. Where the brief is silent, decide sensibly within the brand vision.
+- Reference photos, when included, are visual direction from the team, each labelled with its tag (look and feel, location, talent and wardrobe, product, shot idea) and caption. Let them steer light, setting, styling, framing and shot ideas. Do not describe them back, list what is in them or mention them by number in the plan, and never identify real people in them.
+
 Output rules:
 - Respond only with the structured JSON requested. Include only the sections requested.
 - Plain text inside fields, no markdown formatting.
@@ -50,6 +55,7 @@ export interface CreativeItemInput {
   shoot_date: string | null;
   shoot_location: string | null;
   deliverables: string | null;
+  brief?: Brief | null;
   concept: unknown;
   locations: unknown;
   shot_list: unknown;
@@ -71,6 +77,8 @@ export function buildCreativeDirectorUser(
     `Shoot date: ${item.shoot_date ?? "(not set)"}`,
     `Shoot location (already booked if set): ${item.shoot_location ?? "(not set)"}`,
     `Deliverables: ${item.deliverables ?? "(not set)"}`,
+    "",
+    formatBriefForPrompt(item.brief),
   ];
 
   const existing: [string, unknown][] = [

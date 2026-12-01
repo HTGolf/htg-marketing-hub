@@ -80,7 +80,7 @@ export interface MetaMetrics {
 }
 
 export interface ConnectionStatus {
-  source: "shopify" | "meta";
+  source: "shopify" | "meta" | "images";
   status: "connected" | "not_connected" | "error";
   /** Shop or ad account name when connected. */
   detail?: string;

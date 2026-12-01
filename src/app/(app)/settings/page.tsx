@@ -5,6 +5,8 @@ import { Banner, PageHeader } from "@/components/ui/page-header";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { FlashToast } from "@/components/ui/toast";
 import { getSpendStatus, isAiConfigured } from "@/lib/ai/run";
+import { imageProviderStatus } from "@/lib/images";
+import { readHiggsfieldConfig } from "@/lib/images/higgsfield";
 import { checkMeta, checkShopify } from "@/lib/metrics";
 import type { ConnectionStatus } from "@/lib/metrics/types";
 import { formatBudget, formatShortDate, formatUsd, nextMonthStart, todayIso } from "@/lib/format";
@@ -40,6 +42,10 @@ export default async function SettingsPage({
     checkMeta(),
   ]);
   const aiReady = isAiConfigured();
+  const images = imageProviderStatus();
+  const imagesStatus: ConnectionStatus = images.configured
+    ? { source: "images", status: "connected", detail: `${images.name} · ${readHiggsfieldConfig().endpoint}`, auth: "Keys set; billed from its own balance" }
+    : { source: "images", status: "not_connected", missing: images.missing };
   const today = todayIso();
 
   return (
@@ -126,8 +132,17 @@ export default async function SettingsPage({
             altEnv="Older store-admin apps can use SHOPIFY_ADMIN_TOKEN instead of the client ID and secret."
           />
           <Connection name="Meta Ads" status={meta} envNames={["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"]} />
+          <Connection
+            name={`Image generator (${images.name})`}
+            status={imagesStatus}
+            envNames={images.envNames}
+            altEnv="Makes the AI example photos on items. It has its own pay-as-you-go balance, separate from any subscription."
+          />
         </ul>
-        <p className="hint">Steps are in the README under &ldquo;Connecting Shopify and Meta&rdquo;. After changing a variable, redeploy.</p>
+        <p className="hint">
+          Steps are in the README under &ldquo;Connecting Shopify and Meta&rdquo; and &ldquo;Image generator&rdquo;. After changing a variable,
+          redeploy.
+        </p>
       </Row>
 
       <Row title="Account">

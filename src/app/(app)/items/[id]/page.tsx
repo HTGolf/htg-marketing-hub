@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ItemWorkspace } from "@/components/item/item-workspace";
 import { todayIso } from "@/lib/format";
+import { IMAGES_NOT_CONNECTED_MESSAGE, isImageGenerationConfigured } from "@/lib/images";
+import { PHOTOS_SETUP_MESSAGE, listPhotos } from "@/lib/photos-data";
 import { createClient } from "@/lib/supabase/server";
 import type { MarketingItem } from "@/lib/types";
 
@@ -24,5 +26,16 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const item = await loadItem(id);
   if (!item) notFound();
-  return <ItemWorkspace initialItem={item} today={todayIso()} />;
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  const photos = await listPhotos(supabase, item.id, auth.user?.id ?? null);
+  return (
+    <ItemWorkspace
+      initialItem={item}
+      today={todayIso()}
+      photos={photos.ok ? photos : { ...photos, message: photos.missing ? PHOTOS_SETUP_MESSAGE : photos.message }}
+      imagesConfigured={isImageGenerationConfigured()}
+      imagesNotConnectedMessage={IMAGES_NOT_CONNECTED_MESSAGE}
+    />
+  );
 }

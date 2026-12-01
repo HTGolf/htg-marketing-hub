@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
-import { saveSection as saveSectionAction, updateDetails } from "@/app/(app)/items/actions";
+import { useId, useRef, useState } from "react";
+import { saveClarifications, saveSection as saveSectionAction, updateDetails } from "@/app/(app)/items/actions";
+import type { IntakeQuestion } from "@/lib/ai/helper-output";
 import { SECTION_KEYS, type EditableSection, type SectionKey } from "@/lib/ai/schemas";
 import type { Status } from "@/lib/constants";
 import { formatDate, formatMinutes, relativeFromToday } from "@/lib/format";
@@ -25,7 +26,10 @@ import {
 } from "@/components/ui/icons";
 import { Banner } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
+import { BriefPanel } from "./brief-panel";
+import { IntakeDialog, type IntakeAnswers } from "./intake-dialog";
 import { Popover } from "./popover";
+import { References, type ReferencesInitial } from "./references";
 import { BrandCheckView, ConceptView, LocationsView, ShotListView } from "./read-views";
 import { SectionNav } from "./section-nav";
 import {
@@ -329,8 +333,24 @@ function Fact({ icon, label, children }: { icon: React.ReactNode; label: string;
   );
 }
 
-export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingItem; today: string }) {
+export function ItemWorkspace({
+  initialItem,
+  today,
+  photos,
+  imagesConfigured,
+  imagesNotConnectedMessage,
+}: {
+  initialItem: MarketingItem;
+  today: string;
+  photos: ReferencesInitial;
+  imagesConfigured: boolean;
+  imagesNotConnectedMessage: string;
+}) {
   const [item, setItem] = useState(initialItem);
+  const [checking, setChecking] = useState(false);
+  const [intake, setIntake] = useState<{ key: number; questions: IntakeQuestion[] } | null>(null);
+  const [savingAnswers, setSavingAnswers] = useState(false);
+  const intakeRound = useRef(0);
   const [busy, setBusy] = useState<readonly SectionKey[] | null>(null);
   const [deep, setDeep] = useState(false);
   const [editing, setEditing] = useState<Partial<Record<EditableSection, boolean>>>({});
@@ -340,7 +360,48 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
   const toast = useToast();
 
   const anySection = Boolean(item.concept || item.locations || item.shot_list);
-  const isBusy = busy !== null;
+  const isBusy = busy !== null || checking || savingAnswers;
+
+  /**
+   * Generate (or Regenerate all): first a cheap check for clarifying questions. Any failure or "ready"
+   * goes straight on to generation; the check never blocks it.
+   */
+  async function generateAll() {
+    setChecking(true);
+    setGenError(null);
+    let questions: IntakeQuestion[] = [];
+    try {
+      const res = await fetch(`/api/items/${item.id}/intake`, { method: "POST" });
+      const body = res.ok ? await res.json().catch(() => null) : null;
+      if (body && body.ready === false && Array.isArray(body.questions)) questions = body.questions as IntakeQuestion[];
+    } catch {
+      // Network trouble with the check: generate anyway.
+    } finally {
+      setChecking(false);
+    }
+    if (questions.length) {
+      intakeRound.current += 1;
+      setIntake({ key: intakeRound.current, questions });
+      return;
+    }
+    void generate();
+  }
+
+  async function finishIntake(answers: IntakeAnswers | null) {
+    const asked = intake?.questions ?? [];
+    setSavingAnswers(true);
+    const pairs = answers ? answers.pairs : asked.map((q) => ({ question: q.question, answer: "" }));
+    const res = await saveClarifications(item.id, pairs).catch(() => ({ error: "Network error", brief: undefined }));
+    setSavingAnswers(false);
+    if (res.error) {
+      // Saving the answers is a nicety; generation still goes ahead.
+      toast.info("Your answers couldn't be saved to the brief, but generation is going ahead.");
+    } else if (res.brief !== undefined) {
+      setItem((prev) => ({ ...prev, brief: res.brief }));
+    }
+    setIntake(null);
+    void generate();
+  }
 
   async function generate(sections?: SectionKey[], instruction?: string) {
     const target = sections ?? SECTION_KEYS;
@@ -510,10 +571,10 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
                 type="button"
                 className="btn-primary flex-1 rounded-r-none"
                 disabled={isBusy}
-                onClick={() => void generate()}
+                onClick={() => void generateAll()}
               >
-                {isBusy && busy.length > 1 ? <Spinner /> : <SparkIcon size={16} />}
-                {isBusy && busy.length > 1 ? "Generating…" : anySection ? "Regenerate all" : "Generate"}
+                {checking || (busy && busy.length > 1) ? <Spinner /> : <SparkIcon size={16} />}
+                {checking ? "Checking the brief…" : busy && busy.length > 1 ? "Generating…" : anySection ? "Regenerate all" : "Generate"}
               </button>
               <Popover
                 label="Generation options"
@@ -602,6 +663,16 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           </dl>
         )}
 
+        {detailsOpen ? null : (
+          <BriefPanel
+            itemId={item.id}
+            category={item.category}
+            productLine={item.product_line}
+            brief={item.brief}
+            onSaved={(brief) => setItem((prev) => ({ ...prev, brief }))}
+          />
+        )}
+
         {item.brand_check ? (
           <a
             href="#brand-check"
@@ -643,8 +714,24 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
 
       <SectionNav title={item.title} flagged={item.brand_check?.verdict === "flag"} />
 
+      {/* ------------------------------------------------------------ References */}
+      <Section
+        id="references"
+        index="01"
+        kicker="Direction"
+        title="References"
+        meta="Example photos for the look you want. The Creative Director sees up to six when it plans."
+      >
+        <References
+          itemId={item.id}
+          initial={photos}
+          imagesConfigured={imagesConfigured}
+          imagesNotConnectedMessage={imagesNotConnectedMessage}
+        />
+      </Section>
+
       {/* ------------------------------------------------------------ Concept */}
-      <Section id="concept" index="01" kicker="Creative" title="Concept" actions={sectionActions("concept")}>
+      <Section id="concept" index="02" kicker="Creative" title="Concept" actions={sectionActions("concept")}>
         {sectionError("concept")}
         {busy?.includes("concept") ? (
           <Progress message={PROGRESS.concept} detail={detailText} />
@@ -660,7 +747,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       {/* ------------------------------------------------------------ Locations */}
       <Section
         id="locations"
-        index="02"
+        index="03"
         kicker="Scouting"
         title="Locations"
         meta={item.locations?.length ? `${item.locations.length} options` : undefined}
@@ -681,7 +768,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       {/* ------------------------------------------------------------ Shot list */}
       <Section
         id="shot-list"
-        index="03"
+        index="04"
         kicker="Production"
         title="Shot list"
         meta={item.shot_list?.length ? `${totals.count} shots · ${formatMinutes(totals.total)}` : undefined}
@@ -702,7 +789,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       {/* ------------------------------------------------------------ Brand check (last, matching the section nav) */}
       <Section
         id="brand-check"
-        index="04"
+        index="05"
         kicker="Review"
         title="Brand check"
         meta="The Brand Guardian reviews the plan against the brand vision after every generation."
@@ -722,7 +809,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
             <Banner tone="warn">{notice}</Banner>
           </div>
         ) : null}
-        {isBusy ? (
+        {busy !== null ? (
           <Progress message="Brand Guardian is waiting to review the plan…" detail="It runs as soon as the Creative Director finishes." />
         ) : editing.brand_check && item.brand_check ? (
           <BrandCheckEditor initial={item.brand_check} onSave={save("brand_check")} onCancel={() => stopEdit("brand_check")} />
@@ -734,6 +821,15 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           </p>
         )}
       </Section>
+
+      <IntakeDialog
+        key={intake?.key ?? 0}
+        questions={intake?.questions ?? null}
+        busy={savingAnswers}
+        onAnswer={(a) => void finishIntake(a)}
+        onSkip={() => void finishIntake(null)}
+        onClose={() => setIntake(null)}
+      />
     </div>
   );
 }
