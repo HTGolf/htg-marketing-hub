@@ -66,7 +66,11 @@ async function searchPage(expected) {
   await page.goto(`${BASE}/seo/search`);
   const card = page.getByTestId("google-card");
   await card.waitFor();
-  await card.getByRole("button", { name: "Refresh" }).click();
+  // Wait for the Refresh server action itself (the state may already match from the cache).
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/seo/search", { timeout: 30_000 }),
+    card.getByRole("button", { name: "Refresh" }).click(),
+  ]);
   await page.waitForFunction((s) => document.querySelector("[data-testid=google-card]")?.dataset.state === s, expected, { timeout: 30_000 });
   await page.getByTestId("opportunities").waitFor();
 }
