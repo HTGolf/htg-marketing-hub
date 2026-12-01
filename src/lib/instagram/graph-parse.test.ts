@@ -57,3 +57,20 @@ describe("error messages", () => {
     expect(containerErrorMessage(null)).toMatch(/couldn't process the image/);
   });
 });
+
+describe("inbox error messages", () => {
+  it("explains the 24-hour window, turned-off message access and blocked recipients", () => {
+    expect(instagramErrorMessage(400, { code: 10, error_subcode: 2534022 }, "messages")).toMatch(/outside Instagram's 24-hour reply window/);
+    expect(instagramErrorMessage(400, { code: 10, error_subcode: 2018278 }, "messages")).toMatch(/24-hour/);
+    expect(instagramErrorMessage(403, { code: 200, error_subcode: 2534041 }, "messages")).toMatch(/Connected tools > Allow access to messages/);
+    expect(instagramErrorMessage(400, { code: 551 }, "messages")).toMatch(/isn't receiving messages/);
+    expect(instagramErrorMessage(400, { code: 3 }, "messages")).toMatch(/Allow access to messages/);
+  });
+  it("names the right permissions for each area", () => {
+    expect(instagramErrorMessage(403, { code: 10 }, "messages")).toMatch(/instagram_manage_messages.*Allow access to messages/);
+    expect(instagramErrorMessage(403, { code: 200 }, "comments")).toMatch(/instagram_manage_comments/);
+    expect(instagramErrorMessage(403, { code: 10 })).toMatch(/instagram_content_publish/);
+    expect(instagramErrorMessage(400, { code: 100 }, "comments")).toMatch(/Refresh and try again/);
+    expect(instagramErrorMessage(400, { code: 190 }, "messages")).toMatch(/META_ACCESS_TOKEN/);
+  });
+});
