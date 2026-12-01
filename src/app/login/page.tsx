@@ -9,15 +9,16 @@ export const metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; reset?: string }>;
+  searchParams: Promise<{ error?: string; reset?: string; next?: string }>;
 }) {
-  const { error: rawError, reset } = await searchParams;
+  const { error: rawError, reset, next } = await searchParams;
   const error =
     rawError === "link" ? "That link has expired or was already used. Ask for a new one." : rawError;
   return (
     <AuthShell title="Sign in" description="The Harry Taylor Golf marketing team's workspace.">
       <AuthHashHandler />
       <form action={signIn} className="space-y-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <div>
           <label htmlFor="email" className="label">
             Email

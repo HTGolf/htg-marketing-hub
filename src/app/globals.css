@@ -666,3 +666,16 @@ option {
     @apply mt-0;
   }
 }
+
+/* Framed with cookies blocked: AuthShell's inline script marks <html> before paint; FramedGuard takes over after hydration. */
+@layer components {
+  .framed-only {
+    display: none;
+  }
+  [data-framed-blocked] .framed-only {
+    display: block;
+  }
+  [data-framed-blocked] .unframed-only {
+    display: none;
+  }
+}

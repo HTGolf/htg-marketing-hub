@@ -1,3 +1,4 @@
+import { FRAMED_SCRIPT, FramedGuard } from "./framed-guard";
 import { Wordmark } from "./wordmark";
 
 /** Sign-in screens: a cinematic brand panel on desktop, the form in a lit panel beside it. */
@@ -42,7 +43,10 @@ export function AuthShell({
         <div className="mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center py-10">
           <h1 className="page-title">{title}</h1>
           {description ? <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">{description}</p> : null}
-          <div className="card mt-8 p-5 sm:p-7">{children}</div>
+          <script dangerouslySetInnerHTML={{ __html: FRAMED_SCRIPT }} />
+          <div className="card mt-8 p-5 sm:p-7">
+            <FramedGuard>{children}</FramedGuard>
+          </div>
         </div>
       </main>
     </div>

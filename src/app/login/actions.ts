@@ -2,22 +2,31 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function signIn(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) redirect("/login?error=Enter+your+email+and+password");
+  // Where to land after sign-in, query included (inside the Shopify admin: its embedded/host/shop params).
+  const next = safeNext(String(formData.get("next") ?? ""));
+  const back = (error: string) => {
+    const q = new URLSearchParams({ error });
+    if (next !== "/") q.set("next", next);
+    return `/login?${q}`;
+  };
+  if (!email || !password) redirect(back("Enter your email and password"));
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) redirect("/login?error=Invalid+email+or+password");
-  redirect("/");
+  if (error) redirect(back("Invalid email or password"));
+  redirect(next);
 }
 
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // This device only: the default (global) would also end the user's sessions on every other device.
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }
 
