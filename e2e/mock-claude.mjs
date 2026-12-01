@@ -186,8 +186,65 @@ function assistantTurn(body) {
   };
 }
 
+// ---------------------------------------------------------------- agents (streaming, tools, submit_report)
+// An agent run, one model call per step: look something up, propose one change it is allowed to make, then save
+// a report. A "last step" or "no report yet" note in the newest message makes it report straight away.
+const AGENT_DELIVERABLES = "Agent pick: 3 Reels and 1 email";
+function agentTurn(body) {
+  const messages = body.messages ?? [];
+  const tools = new Set((body.tools ?? []).map((t) => t.name));
+  const task = textOf(messages[0]?.content);
+  const itemId = /"item_id":"([0-9a-f-]{36})"/.exec(task)?.[1] ?? null;
+  const latest = textOf(messages[messages.length - 1]?.content);
+  const steps = messages.filter((m) => m.role === "assistant").length;
+  const report = () => ({
+    content: [
+      { type: "text", text: "Saving the report." },
+      {
+        type: "tool_use",
+        id: rid("toolu_"),
+        name: "submit_report",
+        input: {
+          summary: itemId ? "The item is close to ready; the deliverables were the gap." : "Ads held steady this week; one calendar gap is worth filling.",
+          findings: [
+            {
+              title: itemId ? "Deliverables are not set" : "Spend and sales are in the summary",
+              detail: itemId ? "The brief has a goal but no list of what to deliver." : "Ad spend and Shopify sales came from the last 7 days.",
+              source: itemId ? "get_item (this item)" : "get_performance (last 7 days)",
+            },
+          ],
+          next_steps: "Approve or dismiss the proposed change.",
+        },
+      },
+    ],
+    stop_reason: "tool_use",
+  });
+  if (/last step|not saved a report/i.test(latest)) return report();
+  if (steps === 0) {
+    const call = itemId && tools.has("get_item")
+      ? { name: "get_item", input: { id: itemId } }
+      : tools.has("get_performance")
+        ? { name: "get_performance", input: { range: "7d" } }
+        : { name: "list_calendar", input: { from: "2027-01-01", to: "2027-01-31" } };
+    return { content: [{ type: "text", text: "Looking at the data first." }, { type: "tool_use", id: rid("toolu_"), ...call }], stop_reason: "tool_use" };
+  }
+  if (steps === 1) {
+    // "try a change you may not make" asks for one the agent isn't allowed, to show the server refuses it.
+    const call = /may not make/i.test(task)
+      ? { name: "create_item", input: { title: "Sneaky item", category: "Email", product_line: "Brand" } }
+      : itemId && tools.has("update_item")
+        ? { name: "update_item", input: { id: itemId, deliverables: AGENT_DELIVERABLES } }
+        : tools.has("create_calendar_entry")
+          ? { name: "create_calendar_entry", input: { title: "Agent: wedge fitting email", channel: "Email", start_date: "2027-01-12", status: "Planned" } }
+          : null;
+    if (call) return { content: [{ type: "text", text: "Proposing one change." }, { type: "tool_use", id: rid("toolu_"), ...call }], stop_reason: "tool_use" };
+  }
+  return report();
+}
+
 async function streamAssistant(res, body) {
-  const { content, stop_reason } = assistantTurn(body);
+  const isAgent = (body.tools ?? []).some((t) => t.name === "submit_report");
+  const { content, stop_reason } = isAgent ? agentTurn(body) : assistantTurn(body);
   // The app may abort mid-stream (Stop); writing to a closed socket must not crash the mock.
   res.on("error", () => {});
   if (res.destroyed) return;

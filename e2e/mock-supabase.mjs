@@ -17,6 +17,10 @@ const TABLES = [
   "assistant_messages",
   "item_photos",
   "ai_suggestions",
+  "agent_settings",
+  "agent_runs",
+  "agent_run_steps",
+  "agent_actions",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -49,6 +53,13 @@ const CHECKS = {
   assistant_messages: {
     role: ["user", "assistant", "tool_result"],
   },
+  agent_settings: { schedule: ["off", "daily", "weekly"] },
+  agent_runs: {
+    trigger: ["manual", "schedule"],
+    status: ["queued", "running", "waiting", "done", "skipped", "failed", "budget_reached"],
+  },
+  agent_run_steps: { role: ["task", "assistant", "tool_result", "note"] },
+  agent_actions: { status: ["pending", "approved", "failed", "dismissed"] },
   item_photos: {
     tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
     source: ["upload", "generated"],
@@ -67,6 +78,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
   const userById = (id) => users.find((u) => u.id === id);
   const now = () => new Date().toISOString();
   let messageSeq = 0;
+  let stepSeq = 0;
 
   const db = {
     marketing_items: [],
@@ -78,6 +90,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     assistant_messages: [],
     item_photos: [],
     ai_suggestions: [],
+    agent_settings: [],
+    agent_runs: [],
+    agent_run_steps: [],
+    agent_actions: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -85,6 +101,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
   const storageTokens = new Map();
   // Tables a test has made "missing" (as if their migration had not been run).
   const missingTables = new Set();
+  // REST requests and whether they came with the service role key (for the cron tests).
+  const serviceLog = [];
   // Sessions and refresh tokens behave like GoTrue: every refresh rotates the token; reusing a rotated token is
   // accepted only within a short reuse window (it returns the session's current token), after that the whole
   // session is revoked. Sign-out revokes the caller's session (scope=local) or all of the user's (global).
@@ -355,6 +373,30 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         created_at: t, ...row,
       };
     }
+    if (table === "agent_settings") {
+      return {
+        enabled: true, schedule: "off", weekday: null, monthly_budget_usd: 5, schedule_set_at: t, updated_by: null, updated_at: t, ...row,
+      };
+    }
+    if (table === "agent_runs") {
+      return {
+        id: crypto.randomUUID(), status: "queued", item_id: null, input_hash: null, input: null, step_count: 0, tokens_used: 0,
+        cost_usd: 0, report: null, note: null, model: null, version: 0, lease_until: null, created_by: null,
+        created_by_name: null, created_at: t, started_at: null, finished_at: null, updated_at: t, ...row,
+      };
+    }
+    if (table === "agent_run_steps") {
+      return {
+        id: crypto.randomUUID(), content: null, tool_use_id: null, tool_name: null, tool_input: null, label: null,
+        is_error: false, created_at: t, ...row, seq: ++stepSeq,
+      };
+    }
+    if (table === "agent_actions") {
+      return {
+        id: crypto.randomUUID(), status: "pending", result: null, decided_by: null, decided_by_name: null, decided_at: null,
+        created_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -379,6 +421,16 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (row.source !== "generated" && row.prompt != null) return 'new row for relation "item_photos" violates check constraint';
       if (String(row.caption ?? "").length > 300) return 'new row for relation "item_photos" violates check constraint';
     }
+    if (table === "agent_settings" && !["ideas", "ads", "content", "seo"].includes(row.agent_id)) {
+      return 'new row for relation "agent_settings" violates check constraint "agent_settings_agent_id_check"';
+    }
+    if (table === "agent_settings" && row.schedule === "weekly" && (row.weekday == null || row.weekday < 0 || row.weekday > 6)) {
+      return 'new row for relation "agent_settings" violates check constraint "agent_settings_check"';
+    }
+    if ((table === "agent_run_steps" || table === "agent_actions") && !db.agent_runs.some((r) => r.id === row.run_id)) {
+      return `insert or update on table "${table}" violates foreign key constraint "${table}_run_id_fkey"`;
+    }
+    if (table === "agent_runs" && !row.task) return 'null value in column "task" violates not-null constraint';
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
     if (table === "assistant_messages") {
       if (!row.conversation_id) return 'null value in column "conversation_id" violates not-null constraint';
@@ -392,17 +444,20 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
 
   async function handleRest(req, res, url, table) {
     const claims = bearerClaims(req);
-    if (!claims || claims.role !== "authenticated") {
+    // The service role (the cron) bypasses row level security, like Supabase's service_role key.
+    const service = claims?.role === "service_role";
+    if (!claims || (claims.role !== "authenticated" && !service)) {
       return pgError(res, 401, "42501", "permission denied for table " + table);
     }
+    serviceLog.push({ table, method: req.method, service });
     if (missingTables.has(table)) {
       return pgError(res, 404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
     }
     if (!TABLES.includes(table)) return pgError(res, 404, "42P01", `relation "public.${table}" does not exist`);
     // RLS for owner-only tables: other users' rows simply don't exist for this request.
-    const owned = (row) => !OWNER_TABLES.has(table) || row.user_id === claims.sub;
+    const owned = (row) => service || !OWNER_TABLES.has(table) || row.user_id === claims.sub;
     const rlsViolation = (row) => {
-      if (!OWNER_TABLES.has(table)) return false;
+      if (service || !OWNER_TABLES.has(table)) return false;
       if (row.user_id !== claims.sub) return true;
       if (table === "assistant_messages") {
         return !db.assistant_conversations.some((c) => c.id === row.conversation_id && c.user_id === claims.sub);
@@ -496,7 +551,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       }
       for (const row of hit) {
         Object.assign(row, patch);
-        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations", "item_photos"].includes(table)) {
+        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations", "item_photos", "agent_settings"].includes(table)) {
           row.updated_at = now();
         }
       }
@@ -514,6 +569,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (table === "marketing_items") {
         const gone = new Set(hit.map((r) => r.id));
         db.item_photos = db.item_photos.filter((p) => !gone.has(p.item_id));
+        for (const r of db.agent_runs) if (gone.has(r.item_id)) r.item_id = null;
       }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
@@ -642,6 +698,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.assistant_messages = [];
         db.item_photos = [];
         db.ai_suggestions = [];
+        db.agent_settings = [];
+        db.agent_runs = [];
+        db.agent_run_steps = [];
+        db.agent_actions = [];
+        serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();
         missingTables.clear();
@@ -662,6 +723,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return send(res, 200, { ok: true, count: db[body.table].length });
       }
       if (p === "/__state" && req.method === "GET") return send(res, 200, db);
+      // Test-only: which REST requests used the service role key.
+      if (p === "/__service-log" && req.method === "GET") return send(res, 200, serviceLog);
       // Test-only: change rows directly: { table, match: { col: value }, set: { col: value } }.
       if (p === "/__patch" && req.method === "POST") {
         const body = await readBody(req);
@@ -702,6 +765,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         url: `http://127.0.0.1:${actual}`,
         // The app only needs a syntactically valid anon key; GoTrue/PostgREST here ignore its contents.
         anonKey: sign({ iss: "mock-supabase", role: "anon", iat: 0, exp: 4102444800 }),
+        // Server-only key for the cron; requests signed with it bypass row level security.
+        serviceKey: sign({ iss: "mock-supabase", role: "service_role", iat: 0, exp: 4102444800 }),
         db,
         close: () => new Promise((r) => server.close(r)),
       });
