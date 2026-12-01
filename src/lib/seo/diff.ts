@@ -23,7 +23,8 @@ export interface AuditDiff {
 export function diffAudits(previous: Issue[], current: Issue[]): AuditDiff {
   const pairs = (list: Issue[]) => {
     const m = new Map<string, { issue: Issue; urls: Set<string> }>();
-    for (const i of list) m.set(i.code, { issue: i, urls: new Set(i.items.map((x) => x.url)) });
+    // "Expected until launch" findings (pre-launch runs) aren't problems to fix, so they are neither new nor fixed.
+    for (const i of list) if (!i.expected) m.set(i.code, { issue: i, urls: new Set(i.items.map((x) => x.url)) });
     return m;
   };
   const before = pairs(previous);

@@ -237,6 +237,8 @@ describe("pre-launch scoring", () => {
     const scored = scoreAudit(all, 2);
     expect(scored.counts.critical).toBe(0);
     expect(scored.expected).toBe(all.filter((i) => i.expected).length);
+    // The comparison with the previous run leaves expected findings out.
+    expect(diffAudits([], all).added.map((e) => e.code)).not.toContain("robots_blocks_all");
     expect(issuesToCsv(all)).toMatch(/Expected until launch \(the store is password protected; not scored\)/);
   });
 });

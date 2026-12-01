@@ -56,6 +56,8 @@ const password = crypto.randomBytes(12).toString("base64url");
 // A second teammate, to check that one user's chats are invisible to another.
 const email2 = `e2e-${crypto.randomBytes(4).toString("hex")}@example.test`;
 const password2 = crypto.randomBytes(12).toString("base64url");
+// The storefront password the main app signs in with when the mock site is put in password mode (per run).
+const storefrontPassword = `sf-${crypto.randomBytes(9).toString("base64url")}`;
 
 const supabase = await mockSupabase.start({ email, password, others: [{ email: email2, password: password2 }] });
 const claude = await mockClaude.start();
@@ -114,7 +116,7 @@ const higgsfieldEnv = {
 const cronSecret = crypto.randomBytes(18).toString("base64url");
 const cronEnv = { SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey, CRON_SECRET: cronSecret };
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
-for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET"]) {
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "SEO_STOREFRONT_PASSWORD", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET"]) {
   delete env[k];
 }
 
@@ -161,16 +163,26 @@ try {
       SEO_ALLOW_LOCAL: "1",
       SEO_MAX_PAGES: "12",
       SEO_STEP_SECONDS: "2",
+      // Ignored while the mock site is open (as for a launched store); used once it is in password mode.
+      SEO_STOREFRONT_PASSWORD: storefrontPassword,
     }),
     startApp(barePort, bareUrl, {}),
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
-    startApp(scopePort, scopeUrl, { ...shopifyEnv, SHOPIFY_API_BASE_URL: shopifyNoOrders.url }),
+    // Also the "no storefront password set" SEO server (e2e/site-audit-prelaunch.test.mjs): same mock site, no password.
+    startApp(scopePort, scopeUrl, {
+      ...shopifyEnv,
+      SHOPIFY_API_BASE_URL: shopifyNoOrders.url,
+      SEO_SITE_URL: site.url,
+      SEO_ALLOW_LOCAL: "1",
+      SEO_MAX_PAGES: "12",
+      SEO_STEP_SECONDS: "2",
+    }),
     // Refunds: Shopify only, like the live store when the chart broke.
     startApp(refundsPort, refundsUrl, { ...shopifyEnv, SHOPIFY_API_BASE_URL: shopifyRefunds.url }),
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-inbox.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-inbox.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -190,6 +202,7 @@ try {
     E2E_HIGGSFIELD_URL: higgsfield.url,
     E2E_CRON_SECRET: cronSecret,
     E2E_SITE_URL: site.url,
+    E2E_STOREFRONT_PASSWORD: storefrontPassword,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
   });
 } catch (e) {
