@@ -189,20 +189,24 @@ export interface TrendSeries {
 }
 
 /**
- * Daily chart: the lead line glows over a soft area, a dashed prior period behind it, volume as bars. Hover
+ * Trend chart (one point per day or per week): the lead line glows over a soft area, a dashed prior period behind it, volume as bars. Hover
  * columns carry a native tooltip with that day's values; a visually hidden table gives screen readers the
  * same numbers.
  */
 export function TrendChart({
   dates,
   dateLabels,
+  rowLabels = dateLabels,
   series,
   formatValue,
   formatAxis,
   label,
 }: {
   dates: string[];
+  /** Short labels for the x axis and the latest point. */
   dateLabels: string[];
+  /** Full labels for tooltips and the screen reader table ("Nov 3 to Nov 9" for a week). */
+  rowLabels?: string[];
   series: TrendSeries[];
   formatValue: (n: number | null) => string;
   /** Axis label for a tick; `decimals` is what the ticks need to read distinctly (cents for small ranges). */
@@ -344,13 +348,13 @@ export function TrendChart({
               </span>
             </div>
           ) : null}
-          {/* Hover columns: one per day. */}
+          {/* Hover columns: one per point. */}
           <div className="absolute inset-0 flex" aria-hidden>
             {dates.map((d, i) => (
               <div
                 key={d}
                 className="h-full flex-1 rounded-sm transition-colors duration-150 hover:bg-panel-2"
-                title={`${dateLabels[i]}\n${series.map((s) => `${s.label}: ${formatValue(s.values[i] ?? null)}`).join("\n")}`}
+                title={`${rowLabels[i]}\n${series.map((s) => `${s.label}: ${formatValue(s.values[i] ?? null)}`).join("\n")}`}
               />
             ))}
           </div>
@@ -388,7 +392,7 @@ export function TrendChart({
           <tbody>
             {dates.map((d, i) => (
               <tr key={d}>
-                <th scope="row">{dateLabels[i]}</th>
+                <th scope="row">{rowLabels[i]}</th>
                 {series.map((s) => (
                   <td key={s.label}>{formatValue(s.values[i] ?? null)}</td>
                 ))}

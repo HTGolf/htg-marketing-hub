@@ -28,7 +28,7 @@ import { Banner } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { BriefPanel } from "./brief-panel";
 import { IntakeDialog, type IntakeAnswers } from "./intake-dialog";
-import { Popover } from "./popover";
+import { Popover } from "@/components/ui/popover";
 import { References, type ReferencesInitial } from "./references";
 import { BrandCheckView, ConceptView, LocationsView, ShotListView } from "./read-views";
 import { SectionNav } from "./section-nav";
