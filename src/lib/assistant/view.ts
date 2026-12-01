@@ -44,6 +44,8 @@ export function activityLabel(name: string | null, input: Record<string, unknown
       return "Read the brand vision";
     case "list_item_photos":
       return "Looked at an item's reference photos";
+    case "list_suggestions":
+      return "Read saved suggestions";
     default:
       return name && isWriteTool(name) ? "Couldn't prepare that change" : "Looked something up";
   }
