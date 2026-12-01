@@ -110,7 +110,8 @@ export function truncateCaption(
     const space = head.search(/\s\S*$/u);
     if (space > cut * 0.6) head = head.slice(0, space);
   }
-  return { text: head.replace(/\s+$/u, ""), truncated: true };
+  // Trailing punctuation is dropped before the ellipsis so "lands,… more" reads "lands… more".
+  return { text: head.replace(/[\s,;:–—-]+$/u, ""), truncated: true };
 }
 
 // ---------------------------------------------------------------- crop maths

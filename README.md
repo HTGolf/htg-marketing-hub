@@ -34,11 +34,13 @@ Environment variables (never commit real values):
 | `SHOPIFY_ADMIN_TOKEN` | Optional, instead of the client ID and secret: an Admin API token from an older custom app made in the store admin |
 | `META_ACCESS_TOKEN` | Optional. A Meta system user token with `ads_read`, see below |
 | `META_AD_ACCOUNT_ID` | Optional. The ad account number (with or without `act_`) |
+| `META_PAGE_ID`, `META_IG_USER_ID` | Optional. Pin the Facebook Page or the Instagram business account posts go to, when the token can see more than one. See [Instagram](#instagram) |
+| `INSTAGRAM_CHECK_EVERY_MINUTES` | Optional. Set it only when an outside scheduler calls `/api/cron/instagram` that often; the composer then promises "within N minutes" instead of the next daily check |
 | `HIGGSFIELD_API_KEY`, `HIGGSFIELD_API_SECRET` | Optional. The image generator's API key ID and secret, for "Generate an example" in References, see [Example images](#example-images-higgsfield) |
 | `HIGGSFIELD_API_BASE_URL` | Optional. Defaults to `https://api.higgsfield.ai` |
 | `HIGGSFIELD_IMAGE_ENDPOINT`, `HIGGSFIELD_AUTH_STYLE`, `HIGGSFIELD_PRICE_USD`, `HIGGSFIELD_RESULT_HOSTS` | Optional tuning, see [Example images](#example-images-higgsfield). Leave unset normally |
-| `SUPABASE_SERVICE_ROLE_KEY` | Optional, for scheduled agent runs. Supabase, Project Settings, API, the `service_role` key. Server-only: never prefix it with `NEXT_PUBLIC_`, never log it. It bypasses row level security, and only the agents cron uses it |
-| `CRON_SECRET` | Optional, for scheduled agent runs. Any long random string (e.g. `openssl rand -hex 32`). Vercel Cron sends it as `Authorization: Bearer <secret>`; the cron route refuses every request without it |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional, for scheduled agent runs and scheduled Instagram posts. Supabase, Project Settings, API, the `service_role` key. Server-only: never prefix it with `NEXT_PUBLIC_`, never log it. It bypasses row level security, and only the two cron routes use it |
+| `CRON_SECRET` | Optional, for scheduled agent runs and scheduled Instagram posts. Any long random string (e.g. `openssl rand -hex 32`). Vercel Cron sends it as `Authorization: Bearer <secret>`; the cron route refuses every request without it |
 | `METRICS_TIME_ZONE` | Optional. The day boundary for sales and ads numbers. Defaults to `America/Los_Angeles` |
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 | `SEO_SITE_URL` | Optional. The store's public https address for the SEO site audit, e.g. `https://www.harrytaylorgolf.com`. See [SEO](#seo) |
@@ -326,6 +328,103 @@ other team tables, and a `run_id` column on `ai_usage`. Until it is run, the Age
 yet. For schedules, add `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` in Vercel (Production) and redeploy; the
 cron entry in `vercel.json` is picked up on deploy.
 
+## Instagram
+
+`/instagram` (in the rail; on phones in the account menu) is where the team composes, previews, schedules and publishes
+Instagram posts. Nothing on these pages calls the AI.
+
+**The list** groups posts as Drafts, Scheduled (soonest first, with who approved it), Published (with a link to the
+post) and Failed (with the reason). **New post** starts a draft and opens the composer.
+
+**The composer**
+
+- Format: a feed photo or a carousel of 2 to 10 photos (a second photo turns a feed post into a carousel). Reels are
+  reserved in the data model (`format = 'reel'`, `kind = 'video'`) but can't be made yet.
+- Photos: upload JPG, PNG or WebP (up to 15 MB; at least 320 px each side), or, when the post is linked to a marketing
+  item, pick from that item's reference photos (they are copied, so deleting the reference later doesn't break the
+  post). Reorder with the arrows.
+- Crop: Square 1:1, Portrait 4:5 or Landscape 1.91:1, one ratio for the whole post (Instagram crops every carousel
+  photo to the first one's ratio). Drag the box (or use the arrow keys) and the zoom slider. The page says when a crop
+  has fewer than about 800 source pixels across, because Instagram shows it 1080 px wide.
+- Caption: live counts of characters (2,200), hashtags (30) and @ tags (20), Instagram's limits.
+- Optional link to a marketing item.
+
+**Previews.** A phone-frame feed preview in Instagram's dark mode: the account's real username and picture (when
+connected), the image at the chosen ratio, the carousel counter and dots, and the caption cut after about 125
+characters or two lines with "more" (click it to expand). Instagram doesn't publish its exact cut rule, and narrow
+phones cut earlier, so treat the cut as close, not exact. A profile grid preview shows the post's first photo in a 3:4
+tile next to placeholder tiles, centre-cropped the way the grid shows it by default (the note says how much of the
+width is hidden). Grid tiles have been 3:4 since Instagram's early-2025 change; in the app, "Adjust preview" can move
+the grid crop after posting.
+
+**Exactly what is approved goes out.** Before Schedule or Publish now, the server renders the final JPEGs: EXIF
+orientation applied, cropped to the box, 1080 px wide (1080 × 1080, 1080 × 1350 or 1080 × 566), sRGB, no metadata,
+with `sharp`. The dialog shows those files, not the browser's preview. The server hashes format, ratio, caption and
+the rendered files; scheduling stores the hash with who approved it (`scheduled_by`), and publishing refuses if the
+post no longer matches. Changing the photos, crop or caption of a scheduled post makes it a draft again, so it has to
+be scheduled (approved) again. Only signed-in team members can schedule or publish.
+
+**Publish now** asks for confirmation with the exact preview (posting is public and can't be undone from the hub; to
+remove a post, delete it in the Instagram app), then:
+
+1. claims the post with a conditional update (draft, scheduled or failed → publishing), so a double click, two tabs or
+   a click racing the cron can never post twice;
+2. checks the account's rolling 24-hour limit (`GET /<IG_ID>/content_publishing_limit`, 50 posts per 24 hours);
+3. creates the container(s) with `POST /<IG_ID>/media` and an `image_url` that is a signed link to the private
+   `instagram-media` bucket, valid for one hour (carousels: one `is_carousel_item` container per photo, then a
+   `CAROUSEL` container with the children and the caption);
+4. checks `status_code` until it is `FINISHED` (about 90 seconds at most; `ERROR` and `EXPIRED` stop with a reason);
+5. records `publish_requested_at`, then calls `POST /<IG_ID>/media_publish` and saves the media id and permalink.
+
+From step 5 on the post may be live, so a failure there is recorded as "may or may not have posted: check the profile
+before trying again", unless the container says `PUBLISHED` (then it is recorded as published) or still `FINISHED`
+(then nothing was posted). Meta's errors are shown as plain sentences (`src/lib/instagram/graph-parse.ts`).
+
+**Scheduling.** Pick a date and time in Los Angeles time (the same zone as the agents' schedules); a time the clocks
+skip in March is refused. Scheduled and published posts appear on the calendar on their Los Angeles date, under Organic
+social, and open the composer.
+
+`GET /api/cron/instagram` publishes scheduled posts whose time has passed: oldest first, at most 5 per call, each
+claimed atomically, with the same steps as Publish now and the stored approval hash. It never retries a failed post.
+A post still "publishing" 30 minutes after it started (the function was stopped) is marked failed with a note to check
+Instagram. A post more than 72 hours late (the cron was off for days) is not posted late; it fails with "reschedule
+it". Without the Instagram connection at the scheduled time, due posts fail with the reason instead of going out
+later by surprise. Like the agents cron it needs `CRON_SECRET` (as `Authorization: Bearer <secret>`) and
+`SUPABASE_SERVICE_ROLE_KEY`; without them Schedule is off and the pages say so (Publish now still works).
+
+**How precise scheduling is.** `vercel.json` has `{"path": "/api/cron/instagram", "schedule": "0 16 * * *"}`: once a
+day at 16:00 UTC (8 am in Los Angeles in winter, 9 am in summer). The Vercel Hobby plan allows one run per day per cron
+job and may run it any time within that hour. So on Hobby, a post scheduled for 3 pm goes out at the next morning's
+check; the schedule picker says exactly when, in Los Angeles time. To make it precise, have any scheduler call the
+endpoint more often with the secret, for example every 5 minutes:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<your-hub>/api/cron/instagram
+```
+
+(a GitHub Actions schedule, cron-job.org, an uptime monitor that can send a header, or a Vercel Pro cron
+`*/5 * * * *`). Then set `INSTAGRAM_CHECK_EVERY_MINUTES` (e.g. `5`) and redeploy, and the composer says "within about
+5 minutes" instead. Calling it more often is safe: each post is claimed once.
+
+**Connecting.** Publishing uses the Instagram API with Facebook Login and the same `META_ACCESS_TOKEN` as Meta Ads (a
+system user token). It needs `instagram_basic`, `instagram_content_publish`, `pages_show_list` and
+`pages_read_engagement` (the current token also has `business_management`), with the Harry Taylor Golf Page and its linked
+Instagram professional account assigned to the system user. The account is found from the token
+(`GET /me/accounts?fields=instagram_business_account{id,username,profile_picture_url}`) and cached for 10 minutes;
+when the token sees several Pages with Instagram accounts, set `META_IG_USER_ID` (or `META_PAGE_ID`). If the Page
+requires Page Publishing Authorization, complete it in Meta first or Instagram refuses the post. Without the token, or
+when the token can't publish, the pages still work for drafting and previewing and show "Instagram isn't connected"
+with the reason.
+
+**Setup:** run `supabase/migrations/0008_instagram.sql` in the Supabase SQL editor (safe to run again). It adds
+`instagram_posts` and `instagram_post_media` with the same access as the other team tables (signed-in users read and
+write, anon nothing), and the private `instagram-media` bucket (15 MB, JPG/PNG/WebP) with its storage policies. Until
+it is run, the Instagram pages say they aren't set up yet and the calendar works as before. `sharp` is a direct
+dependency (it renders the JPEGs).
+
+Not built yet: a DM and comments inbox, first comments, alt text, user tags, reels, and an AI "Suggest caption" (it
+would need its own saved-suggestions scope).
+
 ## Spend cap
 
 Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
@@ -496,6 +595,16 @@ answered, skipped, and the check failing without blocking generation, uploads wi
 disguised files refused, lightbox and delete, the photos reaching the planner, Google chips (links, new tab,
 `noopener noreferrer`), an AI example generated, stored and badged, and the disabled state without image
 generator keys. Its screenshots are in `phase3/` at 1440 and 390 px.
+
+`e2e/instagram.test.mjs` covers Instagram posts: the not-set-up state, composing (upload refused when too small, ratio,
+dragging the crop, caption counts and the feed's "more" cut, the 3:4 grid tile), Publish now with the rendered preview
+(the mock Meta downloads each `image_url` and refuses anything but a JPEG inside 4:5 to 1.91:1; the post arrives as a
+1080 px JPEG, the limit is checked before any upload), never twice (read-only after, a parallel double publish posts
+once), a stale approval, a used-up limit and a refused permission posting nothing, a carousel from uploads and an
+item's reference, scheduling in Los Angeles time with the "next daily check" note, the calendar bar, edits
+unscheduling, and the cron (secret, two parallel ticks publish once, credited to the approver, a failure recorded and
+never retried), plus the not-connected and rejected-token states. `e2e/mock-meta.mjs` imitates the publishing
+endpoints. Screenshots at device scale 2 are in `instagram/` at 1440 and 390 px.
 
 `e2e/agents.test.mjs` covers agents: the not-set-up state, the list, saving
 settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,
