@@ -32,6 +32,13 @@ export const RULES = {
     why: "Every extra hop slows the page down and some search engines stop following after a few, so the final page can lose ranking signals.",
     fix: "Point the first address straight at the final one. In Shopify: Online Store, Navigation, URL Redirects. Also update any menu links or sitemap entries to the final address.",
   },
+  offsite_redirect: {
+    title: "Pages that redirect to another website",
+    severity: "info",
+    category: "technical",
+    why: "The audit doesn't follow redirects that leave your site. A link that sends shoppers to another website is usually a leftover from an old campaign or app.",
+    fix: "Check each address is meant to leave the store. If not, change or delete the redirect in Online Store, Navigation, URL Redirects.",
+  },
   sitemap_redirects: {
     title: "Sitemap lists addresses that redirect",
     severity: "info",

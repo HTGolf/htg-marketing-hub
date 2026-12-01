@@ -100,7 +100,9 @@ test("seo: nav entry on the rail and the phone tab bar", async () => {
 });
 
 test("seo: not set up without SEO_SITE_URL, calm notice without the migration", async () => {
-  const bare = await context.newPage();
+  // Cookies are per host, not per port, so the bare server gets its own browser context.
+  const bareContext = await browser.newContext({ viewport: DESKTOP });
+  const bare = await bareContext.newPage();
   await login(bare, BARE);
   await bare.goto(`${BARE}/seo`);
   const panel = bare.getByTestId("seo-not-set-up");
@@ -108,7 +110,7 @@ test("seo: not set up without SEO_SITE_URL, calm notice without the migration", 
   assert.equal(await bare.getByTestId("run-audit").count(), 0);
   page = bare;
   await shots("seo-not-set-up");
-  await bare.close();
+  await bareContext.close();
   page = context.pages()[0];
 
   await setTable("seo_audits", true);
@@ -172,8 +174,9 @@ test("seo: opening the page never audits; Run audit polls to completion with a s
   }
   const broken = run.issues.find((i) => i.code === "broken_links");
   assert.ok(broken.items.some((i) => i.url === `${SITE}/pages/missing`), "the broken internal link is listed");
-  const offsite = run.issues.find((i) => i.code === "page_error").items.find((i) => i.url === `${SITE}/go-away`);
-  assert.match(offsite?.note ?? "", /Not followed: it leads off the audited site/);
+  const offsite = run.issues.find((i) => i.code === "offsite_redirect");
+  assert.deepEqual(offsite.items.map((i) => i.url), [`${SITE}/go-away`], "the off-site redirect was reported, not followed");
+  assert.ok(!run.issues.find((i) => i.code === "page_error").items.some((i) => i.url.endsWith("/go-away")));
 
   // Polite and safe: robots.txt respected, a generic user agent, never left the site.
   const reqs = await siteRequests();
@@ -190,7 +193,7 @@ test("seo: opening the page never audits; Run audit polls to completion with a s
   const issue = page.locator("[data-testid=issue][data-code=broken_links]");
   await issue.locator("summary").click();
   const text = await issue.innerText();
-  assert.match(text, /Why it matters[\s\S]*How to fix[\s\S]*Navigation/);
+  assert.match(text, /Why it matters[\s\S]*How to fix[\s\S]*Navigation/i);
   assert.match(text, /\/pages\/missing/);
   await shots("issue-detail", { prepare: () => issue.scrollIntoViewIfNeeded() });
 
@@ -241,8 +244,8 @@ test("seo: Search and AI shows Search Console as not connected, AI readiness and
   await page.goto(`${BASE}/seo/search`);
   assert.match(await page.getByTestId("google-card").innerText(), /Not connected[\s\S]*GSC_SITE_URL/);
   const ai = await page.getByTestId("ai-readiness").innerText();
-  assert.match(ai, /GPTBot \(OpenAI\)\nBlocked in robots\.txt/);
-  assert.match(ai, /ClaudeBot \(Anthropic\)\nAllowed/);
+  assert.match(ai, /GPTBot \(OpenAI\)\s+Blocked in robots\.txt/);
+  assert.match(ai, /ClaudeBot \(Anthropic\)\s+Allowed/);
   await page.fill("#new-question", "best junior golf sets for a 10 year old");
   await page.click("text=Track question");
   const q = page.getByTestId("question").filter({ hasText: "best junior golf sets" });
@@ -285,7 +288,7 @@ test("seo: press draft with AI is cleaned, saved, and never redrafted on reload"
   const calls = await pressCalls();
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.model, "claude-haiku-5-5", "cheapest model");
-  assert.match(calls[0].body.messages[0].content, /SITE PAGES YOU MAY LINK TO\n- http:\/\/127\.0\.0\.1/);
+  assert.match(calls[0].body.messages[0].content, /SITE PAGES YOU MAY LINK TO[^\n]*\n- http:\/\/127\.0\.0\.1/);
   const db = await state();
   assert.equal(db.ai_usage.filter((u) => u.agent === "press").length, 1, "logged in ai_usage as press");
   const row = db.seo_press_releases[0];
@@ -363,13 +366,14 @@ test("seo: tracker saves the submission, adds pasted backlinks and checks them",
 
 test("seo: SSRF: private and IP-literal backlinks are refused, http is refused at entry", async () => {
   await page.goto(pressUrl);
+  const addLink = () => page.getByTestId("add-backlink").getByRole("button", { name: "Add link" }).click();
   // http on a public host is refused when adding.
   await page.fill("#bl-url", "http://example.com/story");
-  await page.click("text=Add link");
+  await addLink();
   await page.getByText("Each link must be a full https:// address").waitFor();
   for (const url of ["https://10.0.0.1/admin", "https://169.254.169.254/latest/meta-data/", "https://intranet/"]) {
     await page.fill("#bl-url", url);
-    await page.click("text=Add link");
+    await addLink();
     await page.locator("[data-testid=backlink]", { hasText: url }).waitFor();
   }
   await page.getByTestId("check-links").click();

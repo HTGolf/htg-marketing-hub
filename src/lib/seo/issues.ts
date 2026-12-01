@@ -76,6 +76,10 @@ export function buildIssues(input: IssueInput): Issue[] {
     pages.filter((p) => p.redirects.length >= 2).map((p) => ({ url: p.url, note: `${p.redirects.length} redirects to ${p.finalUrl}` })),
   );
   add(
+    "offsite_redirect",
+    pages.filter((p) => p.error?.startsWith("Not followed") && p.redirects.length).map((p) => ({ url: p.url, note: p.error ?? undefined })),
+  );
+  add(
     "sitemap_redirects",
     pages.filter((p) => p.fromSitemap && p.redirects.length === 1).map((p) => ({ url: p.url, note: `Redirects to ${p.finalUrl}` })),
   );

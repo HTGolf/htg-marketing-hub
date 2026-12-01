@@ -220,7 +220,8 @@ async function crawlOne(state: CrawlState, item: CrawlState["queue"][number], cf
     : {
         ...item,
         finalUrl: item.url,
-        status: null,
+        // A redirect we refused to follow (e.g. to another site) is not an error page: keep its redirect status.
+        status: r.refused && r.redirects.length ? r.redirects[r.redirects.length - 1].status : null,
         error: r.refused ? `Not followed: ${r.error}` : r.error,
         redirects: r.redirects,
         timeMs: 0,
