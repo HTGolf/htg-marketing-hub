@@ -49,7 +49,7 @@ export function EntryDialog({
         // A click on the backdrop lands on the <dialog> element itself.
         if (e.target === ref.current) ref.current?.close();
       }}
-      className="fixed inset-0 m-0 hidden h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink shadow-[-24px_0_60px_-30px_rgb(0_0_0/0.45)] backdrop:bg-ink/45 open:flex open:flex-col sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[28rem] sm:border-l sm:border-line"
+      className="fixed inset-0 m-0 hidden h-dvh max-h-none w-full max-w-none bg-surface-2 p-0 text-fg shadow-pop backdrop:bg-scrim backdrop:backdrop-blur-[6px] open:flex open:animate-fade-in open:flex-col sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[28rem] sm:border-l sm:border-line-strong"
     >
       <EntryForm key={key} state={state} items={items} close={() => ref.current?.close()} />
     </dialog>
@@ -89,7 +89,7 @@ function EntryForm({
   const id = (f: Field) => `${uid}-${f}`;
   const err = (f: Field) =>
     errors[f] ? (
-      <p id={`${id(f)}-err`} role="alert" className="mt-1.5 text-[0.8125rem] font-medium text-brand-strong">
+      <p id={`${id(f)}-err`} role="alert" className="mt-1.5 text-[0.8125rem] font-medium text-bad">
         {errors[f]}
       </p>
     ) : null;
@@ -143,14 +143,14 @@ function EntryForm({
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
         <div>
           <p className="eyebrow">{entry ? "Calendar entry" : "New calendar entry"}</p>
-          <h2 id="entry-dialog-title" className="mt-1 font-serif text-[1.5rem] leading-tight font-medium">
+          <h2 id="entry-dialog-title" className="mt-1.5 text-[1.5rem] leading-tight font-[650] tracking-[-0.03em]">
             {entry ? "Edit entry" : "Add to the calendar"}
           </h2>
         </div>
         <button
           type="button"
           onClick={close}
-          className="-mt-1 -mr-2 flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink"
+          className="-mt-1 -mr-2 flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel-2 hover:text-fg"
           aria-label="Close"
         >
           <CloseIcon size={18} />
@@ -283,7 +283,7 @@ function EntryForm({
         </div>
 
         {formError ? (
-          <p role="alert" className="rounded-md border border-brand-line bg-brand-soft px-4 py-3 text-sm text-brand-strong">
+          <p role="alert" className="rounded-lg border border-bad-line bg-bad-wash px-4 py-3 text-sm text-fg">
             {formError}
           </p>
         ) : null}
@@ -296,17 +296,17 @@ function EntryForm({
         ) : null}
       </div>
 
-      <footer className="border-t border-line bg-paper px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6">
+      <footer className="border-t border-line bg-surface px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6">
         {confirming && entry ? (
           <div role="alertdialog" aria-labelledby={`${uid}-confirm`} className="space-y-3">
-            <p id={`${uid}-confirm`} className="text-sm text-ink">
+            <p id={`${uid}-confirm`} className="text-sm text-fg">
               Delete <span className="font-semibold">{entry.title}</span>? This cannot be undone.
             </p>
             <div className="flex gap-2">
               <button type="button" className="btn-ghost flex-1" onClick={() => setConfirming(false)} disabled={pending} autoFocus>
                 Keep entry
               </button>
-              <button type="button" className="btn-primary flex-1" onClick={remove} disabled={pending}>
+              <button type="button" className="btn-danger flex-1" onClick={remove} disabled={pending}>
                 {pending ? "Deleting…" : "Yes, delete"}
               </button>
             </div>
@@ -322,7 +322,7 @@ function EntryForm({
             {entry ? (
               <button
                 type="button"
-                className="btn-quiet ml-auto text-brand-strong"
+                className="btn-quiet ml-auto text-bad hover:text-bad"
                 onClick={() => setConfirming(true)}
                 disabled={pending}
               >

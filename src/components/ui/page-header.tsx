@@ -1,3 +1,5 @@
+import { AlertIcon, CheckIcon, InfoIcon } from "./icons";
+
 export function PageHeader({
   eyebrow,
   title,
@@ -10,32 +12,36 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:mb-10">
+    <header className="mb-7 flex flex-col gap-x-6 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between lg:mb-9">
       <div className="min-w-0 max-w-2xl">
-        {eyebrow ? <p className="eyebrow mb-2">{eyebrow}</p> : null}
+        {eyebrow ? <p className="eyebrow mb-1.5">{eyebrow}</p> : null}
         <h1 className="page-title">{title}</h1>
         {description ? <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
     </header>
   );
 }
 
+/** Small uppercase section label, outside the panels it introduces. */
 export function SectionHeading({
   id,
   title,
   aside,
+  badge,
 }: {
   id?: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
+  badge?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-line pb-3">
-      <h2 id={id} className="text-[0.8125rem] font-semibold tracking-[0.08em] text-ink uppercase">
+    <div className="mb-3.5 flex min-h-7 items-center justify-between gap-4 px-0.5">
+      <h2 id={id} className="flex items-center gap-2.5 text-[0.8125rem] font-semibold tracking-[0.12em] text-fg-2 uppercase">
+        {badge}
         {title}
       </h2>
-      {aside ? <div className="text-sm text-muted">{aside}</div> : null}
+      {aside ? <div className="text-[0.8125rem] text-muted">{aside}</div> : null}
     </div>
   );
 }
@@ -50,14 +56,23 @@ export function Banner({
   role?: "alert" | "status";
 }) {
   const cls = {
-    error: "border-brand-line bg-brand-soft text-brand-strong",
-    warn: "border-warn-line bg-warn-soft text-warn",
-    info: "border-line bg-surface text-ink-2",
-    ok: "border-ok-line bg-ok-soft text-ok",
+    error: "border-bad-line bg-bad-wash text-fg",
+    warn: "border-warn-line bg-warn-wash text-fg",
+    info: "border-line-strong bg-panel text-fg-2",
+    ok: "border-good-line bg-good-wash text-fg",
+  }[tone];
+  const icon = {
+    error: <AlertIcon size={17} className="text-bad" />,
+    warn: <AlertIcon size={17} className="text-warn" />,
+    info: <InfoIcon size={17} className="text-muted" />,
+    ok: <CheckIcon size={17} strokeWidth={2.2} className="text-good" />,
   }[tone];
   return (
-    <p role={role} className={`rounded-md border px-4 py-3 text-sm leading-relaxed ${cls}`}>
-      {children}
+    <p role={role} className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm leading-relaxed ${cls}`}>
+      <span aria-hidden className="mt-0.5 shrink-0">
+        {icon}
+      </span>
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }

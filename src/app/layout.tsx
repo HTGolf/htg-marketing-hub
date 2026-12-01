@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter/wght.css";
-import "@fontsource-variable/newsreader/wght.css";
-import "@fontsource-variable/newsreader/wght-italic.css";
 import "./globals.css";
+import { chrome } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: { default: "HTG Marketing Hub", template: "%s · HTG Marketing Hub" },
@@ -10,7 +9,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: chrome.themeColor,
+  colorScheme: "dark",
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

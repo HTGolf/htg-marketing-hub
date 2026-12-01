@@ -71,7 +71,7 @@ export function Popover({
       {open ? (
         <div
           id={panelId}
-          className={`absolute top-full z-40 mt-2 rounded-lg border border-line bg-paper p-4 text-left shadow-[0_18px_48px_-18px_rgb(0_0_0/0.3)] ${
+          className={`card-solid absolute top-full z-40 mt-2 animate-fade-in p-4 text-left ${
             align === "right" ? "right-0" : "left-0"
           } ${panelClassName}`}
         >

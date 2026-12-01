@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * A deliberately small Markdown renderer for the brand vision: headings, paragraphs,
- * bullet and numbered lists, tables, bold, italic, inline code and http(s) links.
+ * A deliberately small Markdown renderer for the brand vision and assistant replies: headings, paragraphs,
+ * bullet and numbered lists, tables, bold, italic, inline code, http(s) links and same-site paths.
  * It builds React elements (never raw HTML), so content cannot inject markup.
  */
 
@@ -101,6 +101,13 @@ export function renderInline(text: string): ReactNode[] {
       if (link && /^https?:\/\//i.test(href)) {
         out.push(
           <a key={key++} href={href} target="_blank" rel="noreferrer noopener">
+            {link[1]}
+          </a>,
+        );
+      } else if (link && /^\/(?![\/\\])[\w\-./?=&%#]*$/.test(href)) {
+        // Same-site paths such as /items/<id> open in place.
+        out.push(
+          <a key={key++} href={href}>
             {link[1]}
           </a>,
         );

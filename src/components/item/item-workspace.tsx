@@ -14,6 +14,8 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
   DownloadIcon,
   FilmIcon,
   PencilIcon,
@@ -70,20 +72,20 @@ function Spinner({ className = "" }: { className?: string }) {
 
 function Progress({ message, detail }: { message: string; detail: string }) {
   return (
-    <div role="status" className="overflow-hidden rounded-lg border border-line bg-surface" data-testid="generating">
-      <div className="h-[2px] overflow-hidden bg-surface-2">
-        <div className="h-full w-2/5 animate-progress bg-brand" />
+    <div role="status" className="card overflow-hidden" data-testid="generating">
+      <div className="h-[2px] overflow-hidden bg-panel-2">
+        <div className="h-full w-2/5 animate-progress bg-brand-hi shadow-[0_0_12px_var(--brand-glow)]" />
       </div>
       <div className="px-5 py-6 sm:px-6">
-        <p className="flex items-center gap-3 font-medium text-ink">
-          <Spinner className="text-brand" />
+        <p className="flex items-center gap-3 font-medium text-fg">
+          <Spinner className="text-brand-hi" />
           {message}
         </p>
         <p className="mt-1.5 pl-7 text-[0.8125rem] text-muted">{detail}</p>
         <div className="mt-5 space-y-2.5 pl-7" aria-hidden>
-          <div className="h-2.5 w-11/12 rounded-full bg-surface-2" />
-          <div className="h-2.5 w-4/5 rounded-full bg-surface-2" />
-          <div className="h-2.5 w-3/5 rounded-full bg-surface-2" />
+          <div className="h-2.5 w-11/12 animate-pulse rounded-full bg-panel-2" />
+          <div className="h-2.5 w-4/5 animate-pulse rounded-full bg-panel-2" />
+          <div className="h-2.5 w-3/5 animate-pulse rounded-full bg-panel-2" />
         </div>
       </div>
     </div>
@@ -109,6 +111,7 @@ function ErrorBanner({ error }: { error: GenError }) {
 function Section({
   id,
   index,
+  kicker,
   title,
   meta,
   actions,
@@ -116,6 +119,7 @@ function Section({
 }: {
   id: string;
   index?: string;
+  kicker?: string;
   title: string;
   meta?: React.ReactNode;
   actions?: React.ReactNode;
@@ -123,16 +127,26 @@ function Section({
 }) {
   const headingId = `${id}-h`;
   return (
-    <section id={id} aria-labelledby={headingId} data-section={id} className="scroll-mt-[6.5rem] pt-12 lg:scroll-mt-12 lg:pt-16">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      data-section={id}
+      className="scroll-mt-[7.5rem] pt-12 lg:scroll-mt-[8.5rem] lg:pt-14"
+    >
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-4">
         <div className="min-w-0">
-          {index ? <p className="mb-1 font-serif text-sm text-muted tabular-nums">{index}</p> : null}
+          {index ? (
+            <p className="eyebrow mb-2">
+              <span className="font-mono text-brand-hi">{index}</span>
+              {kicker ? <> · {kicker}</> : null}
+            </p>
+          ) : null}
           <h2 id={headingId} className="section-title">
             {title}
           </h2>
-          {meta ? <p className="mt-1 text-[0.8125rem] text-muted">{meta}</p> : null}
+          {meta ? <p className="mt-1.5 text-sm text-muted tabular-nums">{meta}</p> : null}
         </div>
-        {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex w-full items-center gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div> : null}
       </header>
       {children}
     </section>
@@ -166,7 +180,7 @@ function RegenerateForm({
       className="space-y-3"
     >
       <div>
-        <label htmlFor={`${uid}-ins`} className="text-sm font-semibold text-ink">
+        <label htmlFor={`${uid}-ins`} className="text-sm font-semibold text-fg">
           What should change?
         </label>
         <p className="mt-0.5 text-[0.8125rem] text-muted">Optional. Leave blank for a fresh take.</p>
@@ -180,7 +194,7 @@ function RegenerateForm({
         onChange={(e) => setText(e.target.value)}
         placeholder={`e.g. "lean harder on Harry's Tour story"`}
       />
-      <label className="flex items-start gap-2.5 text-[0.8125rem] text-ink-2">
+      <label className="flex items-start gap-2.5 text-[0.8125rem] text-fg-2">
         <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand" />
         <span>
           Go deeper with Opus <span className="text-muted">· slower, costs more</span>
@@ -243,7 +257,7 @@ function DetailsForm({
         onSaved(patch);
       }}
     >
-      <p className="font-serif text-lg">Idea and shoot details</p>
+      <p className="text-lg font-semibold tracking-[-0.02em]">Idea and shoot details</p>
       <div>
         <label htmlFor={`${uid}-idea`} className="label">
           Idea
@@ -287,7 +301,7 @@ function DetailsForm({
         </div>
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-brand-strong">
+        <p role="alert" className="text-sm font-medium text-bad">
           {error}
         </p>
       ) : null}
@@ -305,11 +319,11 @@ function DetailsForm({
 
 function Fact({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 gap-3">
-      <span className="mt-0.5 text-muted">{icon}</span>
+    <div className="flex min-w-0 gap-3 px-4 py-4 sm:px-5 sm:py-[1.125rem]">
+      <span className="mt-px hidden text-muted sm:block">{icon}</span>
       <div className="min-w-0">
-        <dt className="text-[0.6875rem] font-semibold tracking-[0.12em] text-muted uppercase">{label}</dt>
-        <dd className="mt-1 text-[0.9375rem] text-ink">{children}</dd>
+        <dt className="text-[0.71875rem] font-semibold tracking-[0.12em] text-muted uppercase">{label}</dt>
+        <dd className="mt-1.5 text-[0.9375rem] font-medium text-fg tabular-nums">{children}</dd>
       </div>
     </div>
   );
@@ -343,7 +357,11 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const message: string = body.error ?? "Generation failed. Please try again.";
+        // Only ever show a plain sentence, never a raw API body.
+        const message: string =
+          typeof body.error === "string" && body.error && !/^\s*[[{]/.test(body.error)
+            ? body.error
+            : "Generation failed. Please try again.";
         setGenError({ scope, message, code: body.code });
         toast.error(message);
         return;
@@ -390,14 +408,14 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
   const stopEdit = (s: EditableSection) => setEditing((e) => ({ ...e, [s]: false }));
 
   const sectionActions = (key: SectionKey) => {
-    if (editing[key]) return <span className="pill">Editing</span>;
+    if (editing[key]) return <span className="pill border-brand-line text-fg">Editing</span>;
     const exists = Boolean(item[key]);
     // Empty sections offer Generate in their empty state instead.
     if (!exists) return null;
     return (
       <>
         <Popover
-          triggerClassName="btn-ghost btn-sm"
+          triggerClassName="btn-ghost btn-sm w-full"
           disabled={isBusy}
           triggerContent={
             <>
@@ -429,11 +447,14 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
   };
 
   const empty = (key: SectionKey, text: string, writeOwn: () => void) => (
-    <div className="rounded-lg border border-dashed border-line-strong px-5 py-8 text-center sm:py-10">
-      <p className="font-serif text-lg text-ink">No {NOUN[key]} yet</p>
-      <p className="mx-auto mt-1 max-w-md text-sm text-muted">{text}</p>
+    <div className="empty-state py-10">
+      <span className="empty-icon" aria-hidden>
+        <SparkIcon size={20} />
+      </span>
+      <p className="empty-title">No {NOUN[key]} yet</p>
+      <p className="empty-text">{text}</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
-        <button type="button" className="btn-dark btn-sm" disabled={isBusy} onClick={() => void generate([key])}>
+        <button type="button" className="btn-secondary btn-sm" disabled={isBusy} onClick={() => void generate([key])}>
           <SparkIcon size={15} />
           Generate {NOUN[key]}
         </button>
@@ -459,7 +480,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
     <div>
       {/* ------------------------------------------------------------ Header */}
       <header>
-        <Link href="/items" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <Link href="/items" className="mb-5 inline-flex min-h-8 items-center gap-1.5 rounded-sm text-[0.84375rem] text-muted transition-colors hover:text-fg">
           <ArrowLeftIcon size={16} />
           Items
         </Link>
@@ -467,56 +488,19 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
           <span className="pill">{item.category}</span>
           <span className="pill">{item.product_line}</span>
         </div>
-        <h1 id="item-title" className="page-title mt-4 max-w-4xl text-balance">
-          {item.title}
-        </h1>
-        {item.idea && !detailsOpen ? (
-          <p className="mt-4 max-w-3xl text-[1.0625rem] leading-relaxed text-ink-2">{item.idea}</p>
-        ) : null}
-
-        {detailsOpen ? (
-          <DetailsForm
-            item={item}
-            onCancel={() => setDetailsOpen(false)}
-            onSaved={(patch) => {
-              setItem((prev) => ({ ...prev, ...patch }));
-              setDetailsOpen(false);
-            }}
-          />
-        ) : (
-          <div className="mt-7 flex flex-col gap-4 border-y border-line py-5 md:flex-row md:items-start md:justify-between">
-            <dl className="grid flex-1 gap-x-8 gap-y-4 sm:grid-cols-3">
-              <Fact icon={<CalendarIcon size={17} />} label="Shoot date">
-                {item.shoot_date ? (
-                  <>
-                    {formatDate(item.shoot_date)}
-                    {relative ? <span className="ml-2 text-[0.8125rem] font-medium text-brand-strong">{relative}</span> : null}
-                  </>
-                ) : (
-                  <span className="text-muted">Not set</span>
-                )}
-              </Fact>
-              <Fact icon={<PinIcon size={17} />} label="Location">
-                {item.shoot_location || <span className="text-muted">Not set</span>}
-              </Fact>
-              <Fact icon={<FilmIcon size={17} />} label="Deliverables">
-                {item.deliverables || <span className="text-muted">Not set</span>}
-              </Fact>
-            </dl>
-            <button type="button" className="btn-quiet btn-sm -ml-3 self-start md:ml-0" onClick={() => setDetailsOpen(true)}>
-              <PencilIcon size={15} />
-              Edit details
-            </button>
+        <div className="mt-4 grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <div className="min-w-0">
+            <h1
+              id="item-title"
+              className="max-w-4xl text-[2.375rem] leading-[1.02] font-[650] tracking-[-0.045em] text-balance text-fg sm:text-[3.25rem] lg:text-[3.75rem]"
+            >
+              {item.title}
+            </h1>
+            {item.idea && !detailsOpen ? (
+              <p className="mt-4 max-w-3xl text-[1rem] leading-relaxed text-fg-2 sm:text-[1.0625rem]">{item.idea}</p>
+            ) : null}
           </div>
-        )}
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-          <StatusControl
-            itemId={item.id}
-            status={item.status}
-            onChange={(s: Status) => setItem((prev) => ({ ...prev, status: s }))}
-          />
-          <div className="flex w-full gap-2 sm:w-auto">
+          <div className="flex w-full gap-2.5 sm:w-auto">
             <a href={`/api/items/${item.id}/pdf`} className="btn-ghost flex-1 sm:flex-none">
               <DownloadIcon size={16} />
               Export PDF
@@ -534,13 +518,13 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
               <Popover
                 label="Generation options"
                 disabled={isBusy}
-                triggerClassName="btn-primary rounded-l-none border-l border-paper/30 px-2.5"
+                triggerClassName="btn-primary rounded-l-none border-l-black/25 px-2.5"
                 triggerContent={<ChevronDownIcon size={16} />}
                 panelClassName="w-[min(20rem,calc(100vw-2rem))]"
               >
                 {() => (
                   <div className="space-y-2">
-                    <label className="flex items-start gap-2.5 text-sm text-ink">
+                    <label className="flex items-start gap-2.5 text-sm text-fg">
                       <input
                         type="checkbox"
                         checked={deep}
@@ -560,30 +544,96 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
             </div>
           </div>
         </div>
+        {deep ? <p className="mt-2 text-right text-[0.8125rem] text-muted">Using Opus for the next generation.</p> : null}
+
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <StatusControl
+            itemId={item.id}
+            status={item.status}
+            onChange={(s: Status) => setItem((prev) => ({ ...prev, status: s }))}
+          />
+          {detailsOpen ? null : (
+            <button type="button" className="btn-quiet btn-sm" onClick={() => setDetailsOpen(true)}>
+              <PencilIcon size={15} />
+              Edit details
+            </button>
+          )}
+        </div>
+
+        {detailsOpen ? (
+          <DetailsForm
+            item={item}
+            onCancel={() => setDetailsOpen(false)}
+            onSaved={(patch) => {
+              setItem((prev) => ({ ...prev, ...patch }));
+              setDetailsOpen(false);
+            }}
+          />
+        ) : (
+          <dl className="card mt-3 grid grid-cols-2 overflow-hidden lg:grid-cols-4 [&>*]:border-line max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t lg:[&>*+*]:border-l">
+            <Fact icon={<CalendarIcon size={18} />} label="Shoot date">
+              {item.shoot_date ? (
+                <>
+                  {formatDate(item.shoot_date)}
+                  {relative ? <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">{relative}</span> : null}
+                </>
+              ) : (
+                <span className="font-normal text-muted">Not set</span>
+              )}
+            </Fact>
+            <Fact icon={<PinIcon size={18} />} label="Location">
+              {item.shoot_location || <span className="font-normal text-muted">Not set</span>}
+            </Fact>
+            <Fact icon={<FilmIcon size={18} />} label="Deliverables">
+              {item.deliverables || <span className="font-normal text-muted">Not set</span>}
+            </Fact>
+            <Fact icon={<ClockIcon size={18} />} label="Shoot time">
+              {item.shot_list?.length ? (
+                <a href="#shot-list" className="block rounded-sm hover:underline hover:decoration-line-bright hover:underline-offset-4">
+                  {formatMinutes(totals.total)}
+                  <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">
+                    {formatMinutes(totals.must)} must-have
+                  </span>
+                </a>
+              ) : (
+                <span className="font-normal text-muted">No shot list yet</span>
+              )}
+            </Fact>
+          </dl>
+        )}
+
         {item.brand_check ? (
           <a
             href="#brand-check"
             data-testid="brand-summary"
-            className={`mt-5 flex items-center gap-3 rounded-md border px-4 py-2.5 text-sm ${
+            className={`group mt-3 flex min-h-11 items-center gap-3 rounded-lg border px-4 py-2.5 text-sm transition-colors duration-200 ${
               item.brand_check.verdict === "pass"
-                ? "border-ok-line bg-ok-soft text-ok"
-                : "border-warn-line bg-warn-soft text-warn"
+                ? "border-good-line bg-good-wash hover:bg-good/15"
+                : "border-warn-line bg-warn-wash hover:bg-warn/15"
             }`}
           >
-            {item.brand_check.verdict === "pass" ? <CheckIcon size={16} strokeWidth={2.2} /> : <AlertIcon size={16} strokeWidth={2} />}
-            <span className="flex-1 font-semibold">
-              {item.brand_check.verdict === "pass" ? "Passes the brand check" : "Flagged by the Brand Guardian"}
+            {item.brand_check.verdict === "pass" ? (
+              <CheckIcon size={17} strokeWidth={2.2} className="shrink-0 text-good" />
+            ) : (
+              <AlertIcon size={17} strokeWidth={2} className="shrink-0 text-warn" />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className={`font-semibold ${item.brand_check.verdict === "pass" ? "text-good" : "text-warn"}`}>
+                {item.brand_check.verdict === "pass" ? "Passes the brand check" : "Flagged by the Brand Guardian"}
+              </span>
               {item.brand_check.notes.length > 0 ? (
-                <span className="font-normal text-ink-2">
+                <span className="whitespace-nowrap text-fg-2">
                   {" "}
                   · {item.brand_check.notes.length} {item.brand_check.notes.length === 1 ? "note" : "notes"}
                 </span>
               ) : null}
             </span>
-            <span className="text-[0.8125rem] font-medium text-ink underline decoration-line-strong underline-offset-4">View details</span>
+            <span className="hidden text-[0.8125rem] font-medium text-fg group-hover:underline group-hover:underline-offset-4 sm:inline">
+              View details
+            </span>
+            <ChevronRightIcon size={16} className="shrink-0 text-fg-2 sm:hidden" />
           </a>
         ) : null}
-        {deep ? <p className="mt-2 text-right text-[0.8125rem] text-muted">Using Opus for the next generation.</p> : null}
         {genError?.scope === "all" ? (
           <div className="mt-5">
             <ErrorBanner error={genError} />
@@ -591,10 +641,10 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
         ) : null}
       </header>
 
-      <SectionNav title={item.title} />
+      <SectionNav title={item.title} flagged={item.brand_check?.verdict === "flag"} />
 
       {/* ------------------------------------------------------------ Concept */}
-      <Section id="concept" index="01" title="Concept" actions={sectionActions("concept")}>
+      <Section id="concept" index="01" kicker="Creative" title="Concept" actions={sectionActions("concept")}>
         {sectionError("concept")}
         {busy?.includes("concept") ? (
           <Progress message={PROGRESS.concept} detail={detailText} />
@@ -611,6 +661,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       <Section
         id="locations"
         index="02"
+        kicker="Scouting"
         title="Locations"
         meta={item.locations?.length ? `${item.locations.length} options` : undefined}
         actions={sectionActions("locations")}
@@ -631,6 +682,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       <Section
         id="shot-list"
         index="03"
+        kicker="Production"
         title="Shot list"
         meta={item.shot_list?.length ? `${totals.count} shots · ${formatMinutes(totals.total)}` : undefined}
         actions={sectionActions("shot_list")}
@@ -651,11 +703,12 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
       <Section
         id="brand-check"
         index="04"
+        kicker="Review"
         title="Brand check"
         meta="The Brand Guardian reviews the plan against the brand vision after every generation."
         actions={
           editing.brand_check ? (
-            <span className="pill">Editing</span>
+            <span className="pill border-brand-line text-fg">Editing</span>
           ) : item.brand_check ? (
             <button type="button" className="btn-ghost btn-sm" disabled={isBusy} onClick={() => startEdit("brand_check")}>
               <PencilIcon size={15} />
@@ -676,7 +729,7 @@ export function ItemWorkspace({ initialItem, today }: { initialItem: MarketingIt
         ) : item.brand_check ? (
           <BrandCheckView check={item.brand_check} />
         ) : (
-          <p className="rounded-lg border border-dashed border-line-strong px-5 py-5 text-sm text-muted">
+          <p className="rounded-xl border border-dashed border-line-strong px-5 py-6 text-sm text-muted">
             No check yet. It runs automatically after each generation.
           </p>
         )}

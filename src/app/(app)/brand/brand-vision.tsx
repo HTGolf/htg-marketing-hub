@@ -27,9 +27,9 @@ export function BrandVision({ content, error }: { content: string; error?: strin
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted">
-            Markdown: <code className="rounded bg-surface px-1"># Heading</code>,{" "}
-            <code className="rounded bg-surface px-1">- bullet</code>,{" "}
-            <code className="rounded bg-surface px-1">**bold**</code>, tables with pipes.
+            Markdown: <code className="kbd font-mono"># Heading</code>,{" "}
+            <code className="kbd font-mono">- bullet</code>,{" "}
+            <code className="kbd font-mono">**bold**</code>, tables with pipes.
           </p>
         </div>
         <textarea
@@ -38,9 +38,9 @@ export function BrandVision({ content, error }: { content: string; error?: strin
           defaultValue={content}
           rows={30}
           spellCheck
-          className="field font-mono text-[0.8125rem] leading-relaxed"
+          className="field min-h-[60vh] font-mono text-[0.8125rem] leading-relaxed"
         />
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center gap-3 rounded-lg border border-line bg-paper/95 px-3 py-3 backdrop-blur lg:bottom-4">
+        <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center gap-3 rounded-xl border border-line-strong bg-surface-2 px-3 py-3 shadow-pop lg:bottom-4">
           <SubmitButton pendingText="Saving…">Save brand vision</SubmitButton>
           <button type="button" className="btn-quiet" onClick={() => setEditing(false)}>
             Cancel
@@ -52,16 +52,16 @@ export function BrandVision({ content, error }: { content: string; error?: strin
   }
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-14">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
-        <nav aria-label="Brand vision sections" className="sticky top-8">
+        <nav aria-label="Brand vision sections" className="sticky top-[6.25rem]">
           <p className="eyebrow mb-3">Contents</p>
-          <ol className="space-y-1.5 border-l border-line">
+          <ol className="space-y-0.5 border-l border-line">
             {sections.map((s) => (
               <li key={s.text}>
                 <a
                   href={`#${PREFIX}${slugify(s.text)}`}
-                  className="-ml-px block border-l border-transparent pl-3 text-[0.8125rem] leading-snug text-muted hover:border-ink hover:text-ink"
+                  className="-ml-px block border-l-2 border-transparent py-1.5 pl-3.5 text-[0.8125rem] leading-snug text-muted transition-colors duration-150 hover:border-brand-hi hover:text-fg"
                 >
                   {s.text}
                 </a>
@@ -70,8 +70,8 @@ export function BrandVision({ content, error }: { content: string; error?: strin
           </ol>
         </nav>
       </aside>
-      <div className="min-w-0">
-        <div className="mb-6 flex justify-end lg:-mt-2">
+      <div className="card min-w-0 p-5 sm:p-8 lg:p-12">
+        <div className="mb-6 flex justify-end lg:-mt-4 lg:-mr-4">
           <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(true)}>
             <PencilIcon size={15} />
             Edit

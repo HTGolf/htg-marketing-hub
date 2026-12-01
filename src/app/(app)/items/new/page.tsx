@@ -9,9 +9,9 @@ export const metadata = { title: "New item" };
 
 function Fieldset({ legend, hint, children }: { legend: string; hint?: string; children: React.ReactNode }) {
   return (
-    <fieldset className="grid gap-5 border-t border-line pt-7 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
+    <fieldset className="card grid gap-5 p-5 sm:p-7 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
       <div>
-        <legend className="font-serif text-lg font-medium">{legend}</legend>
+        <legend className="text-[1.0625rem] font-semibold tracking-[-0.02em]">{legend}</legend>
         {hint ? <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">{hint}</p> : null}
       </div>
       <div className="space-y-5">{children}</div>
@@ -25,9 +25,13 @@ export default async function NewItemPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  // Title problems are shown on the field itself; anything else goes in the banner.
+  const titleError = error && /title/i.test(error) ? error : null;
+  const formError = error && !titleError ? error : null;
+  const optional = <span className="label-note">(optional)</span>;
   return (
     <div className="max-w-4xl">
-      <Link href="/items" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+      <Link href="/items" className="mb-5 inline-flex min-h-8 items-center gap-1.5 rounded-sm text-[0.84375rem] text-muted transition-colors hover:text-fg">
         <ArrowLeftIcon size={16} />
         Items
       </Link>
@@ -36,19 +40,33 @@ export default async function NewItemPage({
         description="Start with the idea. Once it is saved, Generate asks the Creative Director for a concept, three locations and a shot list."
       />
 
-      <form action={createItem} className="space-y-8">
-        {error ? (
+      <form action={createItem} className="space-y-3">
+        {formError ? (
           <Banner tone="error" role="alert">
-            {error}
+            {formError}
           </Banner>
         ) : null}
 
-        <Fieldset legend="The basics">
+        <Fieldset legend="The basics" hint="The title is how the team finds it later.">
           <div>
             <label htmlFor="title" className="label">
               Title
             </label>
-            <input id="title" name="title" required className="field" placeholder="Junior Sets Commercial" />
+            <input
+              id="title"
+              name="title"
+              required
+              autoFocus={Boolean(titleError)}
+              className="field"
+              placeholder="Junior Sets Commercial"
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? "title-err" : undefined}
+            />
+            {titleError ? (
+              <p id="title-err" role="alert" className="field-error">
+                {titleError}
+              </p>
+            ) : null}
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
@@ -77,7 +95,7 @@ export default async function NewItemPage({
         <Fieldset legend="The idea" hint="A few sentences is plenty. Say who it is for and what it should prove.">
           <div>
             <label htmlFor="idea" className="label">
-              Idea
+              Idea {optional}
             </label>
             <textarea
               id="idea"
@@ -89,17 +107,17 @@ export default async function NewItemPage({
           </div>
         </Fieldset>
 
-        <Fieldset legend="The shoot" hint="Optional. A booked location becomes option one in the location plan.">
+        <Fieldset legend="The shoot" hint="A booked location becomes option one in the location plan.">
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="shoot_date" className="label">
-                Shoot date
+                Shoot date {optional}
               </label>
               <input id="shoot_date" name="shoot_date" type="date" className="field" />
             </div>
             <div>
               <label htmlFor="shoot_location" className="label">
-                Shoot location
+                Shoot location {optional}
               </label>
               <input
                 id="shoot_location"
@@ -111,7 +129,7 @@ export default async function NewItemPage({
           </div>
           <div>
             <label htmlFor="deliverables" className="label">
-              Deliverables
+              Deliverables {optional}
             </label>
             <input
               id="deliverables"
@@ -122,7 +140,7 @@ export default async function NewItemPage({
           </div>
         </Fieldset>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-7 md:pl-[14.5rem]">
+        <div className="flex flex-wrap items-center gap-3 pt-4 md:pl-[16.25rem]">
           <SubmitButton className="btn-primary" pendingText="Creating…">
             Create item
           </SubmitButton>

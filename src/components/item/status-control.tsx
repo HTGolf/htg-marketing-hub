@@ -31,10 +31,13 @@ export function StatusControl({
     <div className="flex items-center gap-3">
       <label className="relative inline-flex items-center">
         <span className="sr-only">Status</span>
-        <span aria-hidden className={`pointer-events-none absolute left-3 h-2 w-2 rounded-full ${STATUS_DOT[status]}`} />
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute left-3.5 z-10 h-2 w-2 rounded-full ${STATUS_DOT[status]}`}
+        />
         <select
           aria-label="Status"
-          className="field h-10 w-40 py-0 pl-8 font-medium"
+          className="field h-10 w-40 rounded-full py-0 pl-8 text-sm font-medium"
           value={status}
           disabled={pending}
           onChange={(e) => {
@@ -63,7 +66,7 @@ export function StatusControl({
         {pending ? (
           <span className="text-muted">Saving…</span>
         ) : saved ? (
-          <span className="inline-flex items-center gap-1 font-medium text-ok" data-testid="status-saved">
+          <span className="inline-flex items-center gap-1 font-medium text-good" data-testid="status-saved">
             <CheckIcon size={14} strokeWidth={2.2} />
             Saved
           </span>

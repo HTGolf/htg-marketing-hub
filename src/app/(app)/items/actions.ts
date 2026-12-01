@@ -3,17 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import {
-  SECTION_EDIT_SCHEMAS,
-  newItemSchema,
-  type EditableSection,
-} from "@/lib/ai/schemas";
+import { SECTION_EDIT_SCHEMAS, type EditableSection } from "@/lib/ai/schemas";
 import { STATUSES } from "@/lib/constants";
+import { insertItem, updateItem } from "@/lib/items-data";
 import { requireUser } from "@/lib/supabase/server";
 
 export async function createItem(formData: FormData) {
   const { supabase } = await requireUser();
-  const parsed = newItemSchema.safeParse({
+  const result = await insertItem(supabase, {
     title: formData.get("title") ?? "",
     category: formData.get("category"),
     product_line: formData.get("product_line"),
@@ -22,26 +19,17 @@ export async function createItem(formData: FormData) {
     shoot_location: formData.get("shoot_location") ?? "",
     deliverables: formData.get("deliverables") ?? "",
   });
-  if (!parsed.success) {
-    const msg = parsed.error.issues[0]?.message ?? "Invalid input";
-    redirect(`/items/new?error=${encodeURIComponent(msg)}`);
-  }
-  const { data, error } = await supabase
-    .from("marketing_items")
-    .insert(parsed.data)
-    .select("id")
-    .single();
-  if (error || !data) redirect(`/items/new?error=${encodeURIComponent(error?.message ?? "Save failed")}`);
+  if (!result.ok) redirect(`/items/new?error=${encodeURIComponent(result.error)}`);
   revalidatePath("/items");
-  redirect(`/items/${data.id}`);
+  redirect(`/items/${result.id}`);
 }
 
 export async function updateStatus(id: string, status: string): Promise<{ error?: string }> {
   const { supabase } = await requireUser();
   const parsed = z.enum(STATUSES).safeParse(status);
   if (!parsed.success) return { error: "Invalid status" };
-  const { error } = await supabase.from("marketing_items").update({ status: parsed.data }).eq("id", id);
-  if (error) return { error: error.message };
+  const result = await updateItem(supabase, id, { status: parsed.data });
+  if (!result.ok) return { error: result.error };
   revalidatePath(`/items/${id}`);
   return {};
 }
@@ -83,17 +71,8 @@ export async function updateDetails(
     })
     .safeParse(details);
   if (!parsed.success) return { error: "Invalid details" };
-  const clean = (v: string | null) => (v && v.trim() ? v.trim() : null);
-  const { error } = await supabase
-    .from("marketing_items")
-    .update({
-      idea: parsed.data.idea,
-      shoot_date: clean(parsed.data.shoot_date),
-      shoot_location: clean(parsed.data.shoot_location),
-      deliverables: clean(parsed.data.deliverables),
-    })
-    .eq("id", id);
-  if (error) return { error: error.message };
+  const result = await updateItem(supabase, id, parsed.data);
+  if (!result.ok) return { error: result.error };
   revalidatePath(`/items/${id}`);
   return {};
 }

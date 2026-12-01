@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { computeCostUsd } from "./cost";
+import { logAiError, mapAiError, workspaceHeaders, type FriendlyAiError } from "./errors";
 import { MODELS, type ModelKey } from "./models";
 import { SpendCapError, evaluateSpendCap, monthStartIso, type SpendCapStatus } from "./spend-cap";
 
@@ -21,12 +22,23 @@ export function isAiConfigured(env: Record<string, string | undefined> = process
   return Boolean(env.ANTHROPIC_API_KEY && env.ANTHROPIC_API_KEY.trim());
 }
 
+/** A Claude API failure already turned into a plain message (see ./errors). */
+export class AiApiError extends Error {
+  readonly friendly: FriendlyAiError;
+  constructor(friendly: FriendlyAiError) {
+    super(friendly.message);
+    this.name = "AiApiError";
+    this.friendly = friendly;
+  }
+}
+
 let client: Anthropic | null = null;
-function getClient(): Anthropic {
+/** The shared Claude client. Throws AiConfigError when the key is missing. */
+export function getClient(): Anthropic {
   if (!isAiConfigured()) {
     throw new AiConfigError(AI_NOT_CONNECTED_MESSAGE);
   }
-  client ??= new Anthropic();
+  client ??= new Anthropic({ defaultHeaders: workspaceHeaders() });
   return client;
 }
 
@@ -42,6 +54,32 @@ export async function getSpendStatus(supabase: ServerSupabase): Promise<SpendCap
   const spent = (usage ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
   const cap = Number(settings?.monthly_cap_usd ?? 200);
   return evaluateSpendCap(spent, cap);
+}
+
+/** Records one call's tokens and cost in ai_usage. Logging failures never fail the call. */
+export async function recordUsage(
+  supabase: ServerSupabase,
+  args: { itemId: string | null; agent: string; model: ModelKey; usage: Partial<Anthropic.Usage> | null | undefined },
+): Promise<void> {
+  const cfg = MODELS[args.model];
+  const usage = args.usage ?? {};
+  const tokens = {
+    inputTokens: usage.input_tokens ?? 0,
+    outputTokens: usage.output_tokens ?? 0,
+    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+  };
+  const { error: insertError } = await supabase.from("ai_usage").insert({
+    item_id: args.itemId,
+    agent: args.agent,
+    model: cfg.id,
+    input_tokens: tokens.inputTokens,
+    output_tokens: tokens.outputTokens,
+    cache_read_tokens: tokens.cacheReadTokens,
+    cache_write_tokens: tokens.cacheWriteTokens,
+    cost_usd: computeCostUsd(tokens, cfg.pricing),
+  });
+  if (insertError) console.error("Failed to record AI usage", insertError.message);
 }
 
 export interface RunStructuredArgs<S extends z.ZodType> {
@@ -67,7 +105,9 @@ export async function runStructured<S extends z.ZodType>(
   if (!status.allowed) throw new SpendCapError(status.message ?? "Monthly AI spend cap reached.");
 
   const anthropic = getClient();
-  const response = await anthropic.messages.create({
+  let response: Anthropic.Message;
+  try {
+    response = (await anthropic.messages.create({
     model: cfg.id,
     max_tokens: args.maxTokens ?? 16000,
     // Thinking is adaptive by default on these models; effort controls depth.
@@ -75,26 +115,15 @@ export async function runStructured<S extends z.ZodType>(
     // Cache the system prompt (role instructions + brand vision) so repeat calls reuse it.
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: user }],
-  });
+  })) as Anthropic.Message;
+  } catch (e) {
+    const friendly = mapAiError(e);
+    if (!friendly) throw e;
+    logAiError(agent, friendly, (e as { status?: unknown }).status);
+    throw new AiApiError(friendly);
+  }
 
-  const usage = response.usage;
-  const tokens = {
-    inputTokens: usage.input_tokens ?? 0,
-    outputTokens: usage.output_tokens ?? 0,
-    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-  };
-  const { error: insertError } = await supabase.from("ai_usage").insert({
-    item_id: itemId,
-    agent,
-    model: cfg.id,
-    input_tokens: tokens.inputTokens,
-    output_tokens: tokens.outputTokens,
-    cache_read_tokens: tokens.cacheReadTokens,
-    cache_write_tokens: tokens.cacheWriteTokens,
-    cost_usd: computeCostUsd(tokens, cfg.pricing),
-  });
-  if (insertError) console.error("Failed to record AI usage", insertError.message);
+  await recordUsage(supabase, { itemId, agent, model, usage: response.usage });
 
   if (response.stop_reason === "refusal") {
     throw new Error("The model declined this request. Try rewording the idea or instruction.");

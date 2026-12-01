@@ -56,7 +56,7 @@ export default async function LoginPage({
       ) : null}
 
       <details className="group mt-8 border-t border-line pt-6 text-sm">
-        <summary className="cursor-pointer list-none font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <summary className="cursor-pointer list-none font-medium text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden">
           Forgot your password?
         </summary>
         <form action={requestReset} className="mt-4 space-y-4">

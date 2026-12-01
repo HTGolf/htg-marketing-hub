@@ -68,17 +68,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
         // Top of the screen, clear of the bottom tab bar and of the primary actions at the foot of forms.
         // Below the sticky mobile header on phones; centred over the content column on desktop.
-        className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+0.5rem)] z-50 flex flex-col items-center gap-2 px-4 lg:top-4 lg:left-64 lg:px-6"
+        className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+0.5rem)] z-50 flex flex-col items-center gap-2 px-4 lg:top-[calc(4rem+0.75rem)] lg:left-[76px] lg:px-6"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
             data-toast={t.tone}
-            className="pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-3 rounded-lg border border-night-line bg-night px-4 py-3 text-sm text-night-fg shadow-[0_12px_32px_-12px_rgb(0_0_0/0.45)]"
+            className="pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-3 rounded-lg border border-line-strong bg-surface-3 px-4 py-3 text-sm text-fg shadow-pop"
           >
             <span
               className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                t.tone === "success" ? "bg-ok text-paper" : t.tone === "error" ? "bg-brand text-paper" : "bg-night-2 text-night-fg"
+                t.tone === "success" ? "bg-good-wash text-good" : t.tone === "error" ? "bg-bad-wash text-bad" : "bg-panel-hi text-fg-2"
               }`}
             >
               {t.tone === "success" ? <CheckIcon size={13} strokeWidth={2.4} /> : t.tone === "error" ? <AlertIcon size={12} strokeWidth={2.2} /> : <InfoIcon size={13} />}
@@ -87,7 +87,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="-m-1 rounded p-1 text-night-muted hover:text-night-fg"
+              className="-m-2 grid h-9 w-9 shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-panel-2 hover:text-fg"
               aria-label="Dismiss notification"
             >
               <CloseIcon size={14} />

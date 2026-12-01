@@ -55,10 +55,126 @@ const brandCheck = {
   ],
 };
 
+// ---------------------------------------------------------------- assistant (streaming, tools)
+// A tiny script that plays the assistant: it answers from the last message, calls tools for a few phrases and
+// turns tool results into replies, so the tests can check what reaches the user.
+
+const rid = (p) => p + crypto.randomBytes(10).toString("hex");
+const textOf = (content) =>
+  typeof content === "string" ? content : (content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("");
+
+function replyToResults(messages, results) {
+  const prev = messages[messages.length - 2];
+  const uses = Object.fromEntries((prev?.content ?? []).filter((b) => b.type === "tool_use").map((b) => [b.id, b]));
+  const parts = results.map((r) => {
+    const use = uses[r.tool_use_id];
+    const text = typeof r.content === "string" ? r.content : textOf(r.content);
+    if (use?.name === "get_performance") {
+      const p = JSON.parse(text);
+      const out = [];
+      if (p.meta_ads?.status === "connected") {
+        const c = p.meta_ads.current;
+        out.push(
+          `Over the last ${p.range.label} (${p.range.from} to ${p.range.to}), Meta ad spend was **${c.ad_spend}** and ads brought in **${c.attributed_sales}** (ROAS ${c.roas}).`,
+        );
+      } else {
+        out.push("Meta Ads isn't connected, so I have no ad numbers.");
+      }
+      if (p.shopify?.status === "connected") out.push(`Shopify total sales were **${p.shopify.current.total_sales}**.`);
+      else out.push("Shopify isn't connected.");
+      return out.join(" ");
+    }
+    if (r.is_error) return `That didn't work: ${text}`;
+    if (/declined/i.test(text)) return "Understood, I left it as it is.";
+    if (/new message instead/i.test(text)) return "";
+    return `Done. ${text}`;
+  });
+  return { content: [{ type: "text", text: parts.filter(Boolean).join("\n\n") || "OK." }], stop_reason: "end_turn" };
+}
+
+function assistantTurn(body) {
+  const messages = body.messages ?? [];
+  const last = messages[messages.length - 1] ?? { content: "" };
+  const blocks = typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content;
+  const results = blocks.filter((b) => b.type === "tool_result");
+  if (results.length) return replyToResults(messages, results);
+
+  const said = textOf(blocks);
+  const thinking = { type: "thinking", thinking: "", signature: "mock-signature" };
+  if (body.tool_choice?.type !== "none" && /how did ads do/i.test(said)) {
+    return {
+      content: [thinking, { type: "text", text: "Let me pull the numbers." }, { type: "tool_use", id: rid("toolu_"), name: "get_performance", input: { range: "7d" } }],
+      stop_reason: "tool_use",
+    };
+  }
+  const add = /add an? email called "([^"]+)" on (\d{4}-\d{2}-\d{2})/i.exec(said);
+  if (body.tool_choice?.type !== "none" && add) {
+    return {
+      content: [
+        thinking,
+        { type: "text", text: "Here's the entry. I'll add it once you approve." },
+        {
+          type: "tool_use",
+          id: rid("toolu_"),
+          name: "create_calendar_entry",
+          input: { title: add[1], channel: "Email", start_date: add[2], status: "Planned", notes: "Drafted with the assistant" },
+        },
+      ],
+      stop_reason: "tool_use",
+    };
+  }
+  return {
+    content: [
+      {
+        type: "text",
+        text: "Happy to help. I can check performance, look through items and the calendar, draft copy, and propose changes for you to approve.",
+      },
+    ],
+    stop_reason: "end_turn",
+  };
+}
+
+async function streamAssistant(res, body) {
+  const { content, stop_reason } = assistantTurn(body);
+  // The app may abort mid-stream (Stop); writing to a closed socket must not crash the mock.
+  res.on("error", () => {});
+  if (res.destroyed) return;
+  res.writeHead(200, { "Content-Type": "text/event-stream", "request-id": rid("req_") });
+  const sendEvent = (type, data) => !res.destroyed && res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  const pause = () => new Promise((r) => setTimeout(r, 15));
+  sendEvent("message_start", {
+    message: {
+      id: rid("msg_"), type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null,
+      usage: { input_tokens: 2400, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, service_tier: "standard" },
+    },
+  });
+  for (const [index, block] of content.entries()) {
+    if (block.type === "text") {
+      sendEvent("content_block_start", { index, content_block: { type: "text", text: "" } });
+      for (const piece of block.text.match(/.{1,24}/gs) ?? []) {
+        sendEvent("content_block_delta", { index, delta: { type: "text_delta", text: piece } });
+        await pause();
+      }
+    } else if (block.type === "thinking") {
+      sendEvent("content_block_start", { index, content_block: { type: "thinking", thinking: "", signature: "" } });
+      sendEvent("content_block_delta", { index, delta: { type: "signature_delta", signature: block.signature } });
+    } else {
+      sendEvent("content_block_start", { index, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } });
+      sendEvent("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } });
+    }
+    sendEvent("content_block_stop", { index });
+  }
+  sendEvent("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 180 } });
+  sendEvent("message_stop", {});
+  res.end();
+}
+
 /** requests is exposed so tests can assert on what the app sent. */
 export function start({ port = 0 } = {}) {
   const requests = [];
   let delayMs = 0;
+  // Test control: when set, every /v1/messages call fails with this status and Anthropic-style error body.
+  let failWith = null;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -72,12 +188,21 @@ export function start({ port = 0 } = {}) {
       if (url.pathname === "/__reset") {
         requests.length = 0;
         delayMs = 0;
+        failWith = null;
         return send(200, { ok: true });
       }
       // Test control: slow responses down so the UI's in-progress state can be observed.
       if (url.pathname === "/__delay") {
         delayMs = Number(url.searchParams.get("ms") ?? 0) || 0;
         return send(200, { delayMs });
+      }
+      if (url.pathname === "/__fail") {
+        failWith = {
+          status: Number(url.searchParams.get("status") ?? 500),
+          type: url.searchParams.get("type") ?? "api_error",
+          message: url.searchParams.get("message") ?? "Internal server error",
+        };
+        return send(200, failWith);
       }
       if (url.pathname !== "/v1/messages" || req.method !== "POST") {
         return send(404, { type: "error", error: { type: "not_found_error", message: "not found" } });
@@ -88,7 +213,21 @@ export function start({ port = 0 } = {}) {
       } catch {
         return send(400, { type: "error", error: { type: "invalid_request_error", message: "bad json" } });
       }
-      requests.push({ headers: { "x-api-key": req.headers["x-api-key"] ? "present" : "missing" }, body });
+      requests.push({
+        headers: {
+          "x-api-key": req.headers["x-api-key"] ? "present" : "missing",
+          "anthropic-workspace-id": req.headers["anthropic-workspace-id"] ?? null,
+        },
+        body,
+      });
+      if (failWith) {
+        return send(failWith.status, { type: "error", error: { type: failWith.type, message: failWith.message } });
+      }
+
+      if (body.stream === true && Array.isArray(body.tools)) {
+        setTimeout(() => streamAssistant(res, body), delayMs);
+        return;
+      }
 
       const props = body.output_config?.format?.schema?.properties ?? {};
       let out;

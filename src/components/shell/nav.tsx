@@ -2,25 +2,42 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrandIcon, CalendarIcon, HomeIcon, ItemsIcon, SettingsIcon } from "@/components/ui/icons";
+import { BrandIcon, CalendarIcon, ChatIcon, HomeIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
-const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/items", label: "Items", Icon: ItemsIcon },
-  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
-  { href: "/brand", label: "Brand", Icon: BrandIcon },
-  { href: "/settings", label: "Settings", Icon: SettingsIcon },
+// Phones show five tabs; Settings lives in the account menu there (see the top bar).
+export const NAV = [
+  { href: "/", label: "Home", Icon: HomeIcon, phone: true },
+  { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon, phone: true },
+  { href: "/assistant", label: "Assistant", Icon: ChatIcon, phone: true },
+  { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
+  { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
 ];
 
-function isActive(pathname: string, href: string) {
+export function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Desktop sidebar navigation. */
-export function SidebarNav() {
+/**
+ * Tooltip for an icon-only rail control. It is the control's text content, so it is also the accessible name;
+ * it shows on hover and on keyboard focus.
+ */
+export function RailTip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="pointer-events-none absolute top-1/2 left-[calc(100%+12px)] z-50 -translate-x-1 -translate-y-1/2 rounded-sm border border-line-strong bg-surface-3 px-2.5 py-1.5 text-[0.78125rem] font-medium whitespace-nowrap text-fg opacity-0 shadow-pop transition-[opacity,transform] duration-200 ease-studio group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
+      {children}
+    </span>
+  );
+}
+
+const railButton =
+  "group relative grid h-[46px] w-[46px] place-items-center rounded-[13px] transition-[background-color,color,box-shadow] duration-200 ease-studio";
+
+/** Desktop icon rail. */
+export function RailNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex flex-col gap-0.5">
+    <nav aria-label="Main" className="flex flex-col items-center gap-1.5">
       {NAV.map(({ href, label, Icon }) => {
         const active = isActive(pathname, href);
         return (
@@ -28,45 +45,55 @@ export function SidebarNav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`group relative flex items-center gap-3 rounded-md px-3 py-2 text-[0.9375rem] transition-colors ${
-              active ? "bg-paper font-semibold text-ink shadow-[0_1px_0_var(--line)]" : "text-muted hover:bg-paper/70 hover:text-ink"
+            className={`${railButton} ${
+              active
+                ? "bg-panel-hi text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]"
+                : "text-muted hover:bg-panel-2 hover:text-fg"
             }`}
           >
-            <span
-              aria-hidden
-              className={`absolute top-2 bottom-2 left-0 w-[2px] rounded-full ${active ? "bg-brand" : "bg-transparent"}`}
-            />
-            <Icon className={active ? "text-brand" : "text-muted group-hover:text-ink"} />
-            {label}
+            {active ? (
+              <span
+                aria-hidden
+                className="absolute top-[13px] bottom-[13px] -left-[15px] w-[3px] rounded-r-[3px] bg-brand shadow-[0_0_12px_var(--brand-glow)]"
+              />
+            ) : null}
+            <Icon size={20} />
+            <RailTip>{label}</RailTip>
           </Link>
         );
       })}
+      <Link
+        href="/items/new"
+        className={`${railButton} mt-3 bg-brand text-on-brand shadow-brand hover:bg-brand-hover`}
+      >
+        <PlusIcon size={20} />
+        <RailTip>New item</RailTip>
+      </Link>
     </nav>
   );
 }
 
-/** Mobile bottom tab bar. */
+/** Phone tab bar: a floating dock above the home indicator. */
 export function TabBar() {
   const pathname = usePathname();
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="glass-dock fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-xl border border-line-strong p-1.5 shadow-[0_20px_40px_-10px_rgb(0_0_0/0.9)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5">
-        {NAV.map(({ href, label, Icon }) => {
+      <div className="mx-auto grid h-[52px] max-w-lg grid-cols-5 gap-1">
+        {NAV.filter((n) => n.phone).map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (
             <Link
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center gap-1 pt-2.5 pb-2 text-[0.6875rem] font-medium ${
-                active ? "text-ink" : "text-muted"
+              className={`flex flex-col items-center justify-center gap-[3px] rounded-[16px] text-[0.65625rem] font-medium transition-colors duration-200 ${
+                active ? "bg-panel-hi text-fg" : "text-muted hover:text-fg"
               }`}
             >
-              <span aria-hidden className={`absolute top-0 h-[2px] w-8 rounded-full ${active ? "bg-brand" : ""}`} />
-              <Icon size={22} className={active ? "text-brand" : ""} />
+              <Icon size={22} className={active ? "text-brand-hi drop-shadow-[0_0_6px_var(--brand-glow)]" : ""} />
               {label}
             </Link>
           );
