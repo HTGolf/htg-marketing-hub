@@ -18,7 +18,7 @@ import {
   type Better,
   type DeltaView,
 } from "@/lib/metrics/calc";
-import { NO_DATA, countCompact, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
+import { NO_DATA, countCompact, moneyAxis, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
 import { getPerformance } from "@/lib/metrics/load";
 import { RANGE_LABEL, clockTime } from "@/lib/metrics/range";
 import type { DateRange, MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
@@ -532,7 +532,7 @@ function TrendBody({
       dateLabels={dateLabels}
       series={series}
       formatValue={(n) => moneyExact(n, currency)}
-      formatAxis={(n) => moneyCompact(n, currency)}
+      formatAxis={(n, decimals) => moneyAxis(n, currency, decimals)}
       label={`Daily sales and ad spend from ${dateLabels[0]} to ${dateLabels[dateLabels.length - 1]}`}
     />
   );
