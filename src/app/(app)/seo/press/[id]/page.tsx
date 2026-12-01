@@ -14,6 +14,10 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Press release · SEO" };
 
+function shortTitle(s: string) {
+  return s.length > 60 ? `${s.slice(0, 60).replace(/\s+\S*$/, "")}…` : s;
+}
+
 /** Shows the saved release. The AI runs only from the "Draft with AI" button. */
 export default async function PressReleasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -43,7 +47,7 @@ export default async function PressReleasePage({ params }: { params: Promise<{ i
         <ArrowLeftIcon size={15} />
         All releases
       </Link>
-      <PageHeader eyebrow="Press release" title={release.headline || release.topic.slice(0, 80) || "Untitled release"} actions={<DeletePressButton id={release.id} />} />
+      <PageHeader eyebrow="Press release" title={shortTitle(release.headline || release.topic || "Untitled release")} actions={<DeletePressButton id={release.id} />} />
       <SeoTabs current="/seo/press" />
       <div className="space-y-10">
         <PressEditor release={release} itemTitle={itemTitle} aiReady={isAiConfigured()} siteReady={siteReady} />

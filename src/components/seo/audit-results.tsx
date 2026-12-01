@@ -215,7 +215,7 @@ function Trend({ runs }: { runs: AuditListRow[] }) {
 export function History({ runs }: { runs: AuditListRow[] }) {
   return (
     <section aria-labelledby="history-title" className="mt-10">
-      <SectionHeading id="history-title" title="History" aside={`Last ${runs.length} runs kept`} />
+      <SectionHeading id="history-title" title="History" aside={runs.length === 1 ? "1 run kept" : `Last ${runs.length} runs kept`} />
       <div className="space-y-3">
         <Trend runs={runs} />
         <div className="card overflow-x-auto">

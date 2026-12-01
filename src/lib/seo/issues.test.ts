@@ -103,6 +103,12 @@ describe("buildIssues and scoring", () => {
     expect(summary.categories.map((c) => c.weight).reduce((a, b) => a + b)).toBe(100);
   });
 
+  it("judges a page reached by redirect only once", () => {
+    const pages = [page("/products/a"), page("/old", { finalUrl: `${ORIGIN}/products/a`, redirects: [{ url: `${ORIGIN}/old`, status: 301 }] }), page("/")];
+    const issues = buildIssues({ site: site(), pages, linkResults: {}, linkSources: {}, sitemapUrls: [] });
+    expect(issues.map((i) => i.code)).not.toContain("title_duplicate");
+  });
+
   it("scales page penalties by the share of pages affected", () => {
     expect(issuePoints(RULES.title_missing, 1, 10)).toBe(11.5); // 25 * (0.4 + 0.6 * 0.1)
     expect(issuePoints(RULES.title_missing, 10, 10)).toBe(25);

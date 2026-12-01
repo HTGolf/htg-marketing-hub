@@ -65,7 +65,7 @@ export function BacklinkTracker({ release, backlinks, siteReady }: { release: Pr
     <div className="space-y-8" data-testid="tracker">
       <section aria-labelledby="submission-title">
         <SectionHeading id="submission-title" title="Submission" aside="Submitted by you on BrandPush" />
-        <form action={track} className="card grid gap-4 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-5" data-testid="tracker-form">
+        <form key={release.updated_at} action={track} className="card grid gap-4 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-5" data-testid="tracker-form">
           <div>
             <label htmlFor="status" className="label">
               Status

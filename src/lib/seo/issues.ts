@@ -45,7 +45,14 @@ export function issuePoints(rule: Rule, affected: number, pagesChecked: number):
 
 export function buildIssues(input: IssueInput): Issue[] {
   const { site, pages, linkResults, linkSources } = input;
-  const good = pages.filter(ok200);
+  // A redirect can land on a page that was also crawled directly: judge each final page once.
+  const seenFinal = new Set<string>();
+  const good = pages.filter(ok200).filter((p) => {
+    const key = p.finalUrl.replace(/\/$/, "");
+    if (seenFinal.has(key)) return false;
+    seenFinal.add(key);
+    return true;
+  });
   const indexable = good.filter((p) => !p.noindex);
   const checked = Math.max(1, pages.length);
   const issues: Issue[] = [];
