@@ -16,6 +16,7 @@ const TABLES = [
   "assistant_conversations",
   "assistant_messages",
   "item_photos",
+  "ai_suggestions",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -76,6 +77,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     assistant_conversations: [],
     assistant_messages: [],
     item_photos: [],
+    ai_suggestions: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -347,6 +349,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         created_by: claims.sub, created_at: t, updated_at: t, ...row,
       };
     }
+    if (table === "ai_suggestions") {
+      return {
+        id: crypto.randomUUID(), suggestions: [], note: null, usage_id: null, created_by: claims.sub, created_by_name: null,
+        created_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -453,7 +461,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       const out = [];
       for (const raw of incoming) {
         const singleton = table === "brand_vision" || table === "settings";
-        const existing = singleton ? rows[0] : null;
+        // Upserts with ?on_conflict=a,b match on those columns (the unique key), like PostgREST.
+        const conflict = url.searchParams.get("on_conflict")?.split(",").map((c) => c.trim());
+        const existing = singleton ? rows[0] : conflict ? (rows.find((r) => conflict.every((c) => String(r[c]) === String(raw[c]))) ?? null) : null;
         if (existing && merge) {
           const next = { ...existing, ...raw };
           if (table === "brand_vision") next.updated_at = now();
@@ -631,6 +641,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.assistant_conversations = [];
         db.assistant_messages = [];
         db.item_photos = [];
+        db.ai_suggestions = [];
         objects.clear();
         storageTokens.clear();
         missingTables.clear();
@@ -651,6 +662,14 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return send(res, 200, { ok: true, count: db[body.table].length });
       }
       if (p === "/__state" && req.method === "GET") return send(res, 200, db);
+      // Test-only: change rows directly: { table, match: { col: value }, set: { col: value } }.
+      if (p === "/__patch" && req.method === "POST") {
+        const body = await readBody(req);
+        if (!db[body.table]) return send(res, 400, { message: "unknown table" });
+        const hit = db[body.table].filter((r) => Object.entries(body.match ?? {}).every(([k, v]) => r[k] === v));
+        for (const r of hit) Object.assign(r, body.set ?? {});
+        return send(res, 200, { ok: true, count: hit.length });
+      }
       // Test-only: list stored objects (keys, types and sizes; never the bytes).
       if (p === "/__objects" && req.method === "GET") {
         return send(res, 200, [...objects].map(([key, o]) => ({ key, type: o.type, size: o.bytes.length, owner: o.owner })));
