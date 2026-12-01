@@ -17,6 +17,7 @@ import type { ServerSupabase } from "@/lib/supabase/server";
 import { listSuggestionRows, readSuggestionRow, type SuggestionRow } from "@/lib/suggestions";
 import { readStoredSuggestions } from "@/lib/suggestions/output";
 import type { ScopeName } from "@/lib/suggestions/names";
+import { agentReportForAssistant } from "@/lib/agents/report";
 import { performanceSnapshot } from "./performance";
 import { buildChangeSummary } from "./summary";
 import { writeSchemas, type ReadToolName, type WriteToolName } from "./tool-schemas";
@@ -136,6 +137,9 @@ export async function runReadTool(supabase: ServerSupabase, name: ReadToolName, 
       if (error || !data) return fail("The brand vision is missing.");
       return ok(data.content as string);
     }
+
+    case "get_agent_report":
+      return agentReportForAssistant(supabase, String(input.run_id));
   }
 }
 
