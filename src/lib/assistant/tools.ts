@@ -14,6 +14,9 @@ import { insertItem, updateItem } from "@/lib/items-data";
 import { loadPhotoRows } from "@/lib/photos-data";
 import type { MarketingItem } from "@/lib/types";
 import type { ServerSupabase } from "@/lib/supabase/server";
+import { listSuggestionRows, readSuggestionRow, type SuggestionRow } from "@/lib/suggestions";
+import { readStoredSuggestions } from "@/lib/suggestions/output";
+import type { ScopeName } from "@/lib/suggestions/names";
 import { performanceSnapshot } from "./performance";
 import { buildChangeSummary } from "./summary";
 import { writeSchemas, type ReadToolName, type WriteToolName } from "./tool-schemas";
@@ -105,6 +108,27 @@ export async function runReadTool(supabase: ServerSupabase, name: ReadToolName, 
           added: p.created_at.slice(0, 10),
         })),
       });
+    }
+
+    case "list_suggestions": {
+      const scope = input.scope as ScopeName;
+      const key = typeof input.key === "string" && input.key ? input.key : null;
+      const view = (r: SuggestionRow) => ({
+        scope: r.scope,
+        key: r.scope_key,
+        written_at: r.created_at,
+        written_by: r.created_by_name,
+        note: r.note,
+        suggestions: readStoredSuggestions(r.suggestions),
+      });
+      if (key) {
+        const read = await readSuggestionRow(supabase, scope, key);
+        if (!read.ok) return fail(read.missing ? "Saved suggestions aren't set up yet (migration 0005 has not been run)." : "Could not read saved suggestions.");
+        return ok(read.row ? view(read.row) : { scope, key, saved: null, note: "Nothing saved yet. The team can press Get suggestions on the page." });
+      }
+      const list = await listSuggestionRows(supabase, scope);
+      if (!list.ok) return fail(list.missing ? "Saved suggestions aren't set up yet (migration 0005 has not been run)." : "Could not read saved suggestions.");
+      return ok({ scope, total: list.rows.length, saved: list.rows.map(view) });
     }
 
     case "get_brand_vision": {

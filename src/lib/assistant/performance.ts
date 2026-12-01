@@ -1,12 +1,14 @@
 /**
  * The get_performance tool: the same sources, cache and sums as Home, written out for the model with the
- * exact date range and the previous period. Sources that are not connected or failing say so plainly.
+ * exact date range and the comparison period. Sources that are not connected or failing say so plainly.
+ * performanceSummary is also the input for Home's saved suggestions, so it must stay deterministic (no fetch
+ * times, nothing random).
  */
 import { ROAS_TARGET, blendedReturn, summarizeMeta, summarizeShop } from "@/lib/metrics/calc";
 import { countExact, moneyExact, multiple, percent } from "@/lib/metrics/format";
 import { loadMeta, loadShopify } from "@/lib/metrics";
-import { RANGE_LABEL, metricsToday, resolveRange, METRICS_TIME_ZONE } from "@/lib/metrics/range";
-import type { MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
+import { metricsToday, resolveRange, METRICS_TIME_ZONE } from "@/lib/metrics/range";
+import type { DateRange, MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
 
 function shopBlock(days: ShopifyMetrics["current"], currency: string, abandonedCapped: boolean, abandonedOk = true) {
   const t = summarizeShop(days);
@@ -49,6 +51,20 @@ function notOk(name: string, result: SourceResult<unknown>) {
 export async function performanceSnapshot(key: RangeKey, now: Date = new Date()) {
   const range = resolveRange(key, metricsToday(now));
   const [shopify, meta] = await Promise.all([loadShopify(range), loadMeta(range)]);
+  return performanceSummary(range, shopify, meta);
+}
+
+function comparisonNote(range: DateRange): string | undefined {
+  if (range.compare === "none") return "No comparison period was chosen.";
+  if (range.compare === "year") return "Compared with the same dates a year earlier.";
+  if (range.preset === "today") return "Today is still running, so it is compared with all of yesterday.";
+  if (range.partial) return "The range includes today, which is still running.";
+  return undefined;
+}
+
+/** The numbers for one range as plain JSON for a model: exact sums, formatted money, sources' status. */
+export function performanceSummary(range: DateRange, shopify: SourceResult<ShopifyMetrics>, meta: SourceResult<MetaMetrics>) {
+  const comparing = range.compare !== "none";
   const shop = shopify.status === "ok" ? shopify.data : null;
   const ads = meta.status === "ok" ? meta.data : null;
 
@@ -62,19 +78,20 @@ export async function performanceSnapshot(key: RangeKey, now: Date = new Date())
 
   return {
     range: {
-      label: RANGE_LABEL[key],
+      label: range.label,
       from: range.start,
       to: range.end,
-      compared_with: { from: range.prevStart, to: range.prevEnd },
+      days: range.days,
+      compared_with: comparing ? { from: range.prevStart, to: range.prevEnd } : null,
       time_zone: METRICS_TIME_ZONE,
-      note: range.partial ? "Today is still running, so it is compared with all of yesterday." : undefined,
+      note: comparisonNote(range),
     },
     shopify: shop
       ? {
           status: "connected",
           currency: shop.currency,
           current: shopBlock(shop.current, shop.currency, shop.abandonedCapped, !shop.abandonedError),
-          previous: shopBlock(shop.previous, shop.currency, false, !shop.abandonedError),
+          previous: comparing ? shopBlock(shop.previous, shop.currency, false, !shop.abandonedError) : undefined,
           note: shop.abandonedError ? `Abandoned carts are unavailable: ${shop.abandonedError.message}` : undefined,
         }
       : notOk("Shopify", shopify),
@@ -84,7 +101,7 @@ export async function performanceSnapshot(key: RangeKey, now: Date = new Date())
           currency: ads.currency,
           goal: `${moneyExact(ROAS_TARGET, ads.currency)} back for every $1 of Meta ad spend (ROAS ${multiple(ROAS_TARGET)})`,
           current: metaBlock(ads.current, ads.currency),
-          previous: metaBlock(ads.previous, ads.currency),
+          previous: comparing ? metaBlock(ads.previous, ads.currency) : undefined,
           top_ad: ads.topAd
             ? {
                 name: ads.topAd.name,
@@ -101,7 +118,7 @@ export async function performanceSnapshot(key: RangeKey, now: Date = new Date())
         ? "n/a (needs both Shopify and Meta Ads with spend)"
         : {
             current: moneyExact(blended, shop?.currency),
-            previous: blendedPrev == null ? "n/a" : moneyExact(blendedPrev, shop?.currency),
+            previous: !comparing ? undefined : blendedPrev == null ? "n/a" : moneyExact(blendedPrev, shop?.currency),
             note: "All Shopify sales divided by Meta spend. Includes sales ads did not drive; never call it ROAS.",
           },
   };

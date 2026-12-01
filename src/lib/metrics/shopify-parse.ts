@@ -152,25 +152,31 @@ export function buildShopDays(
   };
   return {
     current: listDays(range.start, range.end).map(row),
-    previous: listDays(range.prevStart, range.prevEnd).map(row),
+    previous: range.prevStart && range.prevEnd ? listDays(range.prevStart, range.prevEnd).map(row) : [],
   };
 }
 
-/** ShopifyQL for daily sales across both periods. Dates are inclusive. */
-export function salesQuery(range: DateRange): string {
-  return `FROM sales SHOW total_sales, orders TIMESERIES day SINCE ${range.prevStart} UNTIL ${range.end} ORDER BY day ASC`;
+/** A date window to read, inclusive (see fetchWindows in ./range). */
+export interface DateWindow {
+  since: string;
+  until: string;
+}
+
+/** ShopifyQL for daily sales in one window. Dates are inclusive. */
+export function salesQuery(w: DateWindow): string {
+  return `FROM sales SHOW total_sales, orders TIMESERIES day SINCE ${w.since} UNTIL ${w.until} ORDER BY day ASC`;
 }
 
 /** ShopifyQL for daily sessions and sessions that completed checkout (Shopify's conversion rate numerator). */
-export function sessionsQuery(range: DateRange): string {
-  return `FROM sessions SHOW sessions, sessions_that_completed_checkout TIMESERIES day SINCE ${range.prevStart} UNTIL ${range.end} ORDER BY day ASC`;
+export function sessionsQuery(w: DateWindow): string {
+  return `FROM sessions SHOW sessions, sessions_that_completed_checkout TIMESERIES day SINCE ${w.since} UNTIL ${w.until} ORDER BY day ASC`;
 }
 
-/** Admin search syntax for checkouts created in both periods (a day of slack each side for time zones). */
-export function abandonedSearch(range: DateRange): string {
-  const [y, m, d] = range.prevStart.split("-").map(Number);
+/** Admin search syntax for checkouts created in one window (a day of slack each side for time zones). */
+export function abandonedSearch(w: DateWindow): string {
+  const [y, m, d] = w.since.split("-").map(Number);
   const from = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-  const [y2, m2, d2] = range.end.split("-").map(Number);
+  const [y2, m2, d2] = w.until.split("-").map(Number);
   const to = new Date(Date.UTC(y2, m2 - 1, d2 + 2)).toISOString().slice(0, 10);
   return `created_at:>=${from} AND created_at:<${to}`;
 }

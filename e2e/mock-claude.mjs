@@ -81,6 +81,27 @@ const searchQueries = [
 ];
 const imagePrompt =
   "Photo of a golf practice green at golden hour, a generic adult golfer in a navy polo chipping with a wedge, low angle, shallow depth of field, warm natural light, no text, no logos.";
+// "How to improve" suggestions: fixed advice; the first one carries a running number so a refresh is visible.
+let suggestionCalls = 0;
+function suggestionsFor(text) {
+  suggestionCalls += 1;
+  const scope = /calendar/i.test(text.split("\n")[0]) ? "calendar" : /marketing item/i.test(text.split("\n")[0]) ? "item" : "home";
+  const lead = {
+    home: { title: "Lift return toward the $6 goal", why: "Return per $1 is below the $6 goal for this range." },
+    item: { title: "Name the audience in the brief", why: "The brief has a goal but no audience yet." },
+    calendar: { title: "Fill the empty weeks", why: "Several of the next eight weeks have nothing planned." },
+  }[scope];
+  return {
+    enough_data: true,
+    note: "",
+    suggestions: [
+      { ...lead, why: `${lead.why} (set ${suggestionCalls})`, action: "Pick one change and try it this week.", impact: "high" },
+      { title: "Win back abandoned carts", why: "Abandoned carts are in the summary.", action: "Send a reminder email within a day.", impact: "medium" },
+      { title: "Keep the best ad running", why: "The top ad has the most attributed sales.", action: "Give it a fresh variant.", impact: "medium" },
+      { title: "Check cost per click weekly", why: "CPC moves with spend.", action: "Set a weekly check.", impact: "low" },
+    ],
+  };
+}
 const userTextOf = (body) => {
   const c = body.messages?.[0]?.content;
   return typeof c === "string" ? c : (c ?? []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
@@ -274,7 +295,10 @@ export function start({ port = 0 } = {}) {
       if ("ready" in props && failIntake) {
         return send(500, { type: "error", error: { type: "api_error", message: "Internal server error" } });
       }
-      if ("ready" in props) {
+      if ("enough_data" in props) {
+        out = suggestionsFor(userTextOf(body));
+        usage = helperUsage;
+      } else if ("ready" in props) {
         // Ask only when the idea says the team isn't sure yet, and never again once questions were asked.
         const text = userTextOf(body);
         const asked = /CLARIFICATIONS|QUESTIONS ALREADY ASKED/.test(text);

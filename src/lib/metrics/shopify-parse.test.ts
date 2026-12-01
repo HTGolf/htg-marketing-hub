@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveRange } from "./range";
+import { fetchWindows, resolveRange } from "./range";
 import {
   abandonedSearch,
   buildShopDays,
@@ -107,7 +107,9 @@ describe("ShopifyQL parsing", () => {
   });
 
   it("builds queries for both periods in one window", () => {
-    const r = resolveRange("7d", "2026-11-30");
+    const windows = fetchWindows(resolveRange("7d", "2026-11-30"));
+    expect(windows).toEqual([{ since: "2026-11-16", until: "2026-11-29" }]);
+    const r = windows[0];
     expect(salesQuery(r)).toBe("FROM sales SHOW total_sales, orders TIMESERIES day SINCE 2026-11-16 UNTIL 2026-11-29 ORDER BY day ASC");
     expect(sessionsQuery(r)).toContain("SHOW sessions, sessions_that_completed_checkout");
     expect(abandonedSearch(r)).toBe("created_at:>=2026-11-15 AND created_at:<2026-12-01");

@@ -12,16 +12,16 @@ import {
   blendedReturn,
   bulletMax,
   computeDelta,
-  ratio,
   summarizeMeta,
   summarizeShop,
   type Better,
   type DeltaView,
 } from "@/lib/metrics/calc";
 import { NO_DATA, countCompact, moneyAxis, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
+import { alignTo, bucketDates, chartBuckets, ratioBy, sumBy, type Bucket } from "@/lib/metrics/buckets";
 import { getPerformance } from "@/lib/metrics/load";
-import { RANGE_LABEL, clockTime } from "@/lib/metrics/range";
-import type { DateRange, MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
+import { clockTime, hrefFor } from "@/lib/metrics/range";
+import type { Comparison, DateRange, MetaMetrics, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
 import { formatShortDate } from "@/lib/format";
 import { Gauge, Sparkline, TrendChart } from "./charts";
 
@@ -167,12 +167,15 @@ function GroupHeader({ name, letter, status, meta }: { name: string; letter: str
 
 const fmtPrevMoney = (currency: string) => (n: number) => moneyCompact(n, currency);
 
-export function retryHref(key: RangeKey) {
-  return key === "30d" ? "/" : `/?range=${key}`;
+/** What Home is showing: the range key ("30d" or "YYYY-MM-DD_YYYY-MM-DD"), the comparison and today. */
+export interface PerformanceProps {
+  rangeKey: string;
+  compare: Comparison;
+  today: string;
 }
 
-export async function UpdatedPill({ range, today }: { range: RangeKey; today: string }) {
-  const { shopify, meta } = await getPerformance(range, today);
+export async function UpdatedPill({ rangeKey, compare, today }: PerformanceProps) {
+  const { shopify, meta } = await getPerformance(rangeKey, compare, today);
   const times = [shopify, meta].flatMap((r) => (r.status === "ok" ? [r.fetchedAt] : []));
   if (times.length === 0) return null;
   const oldest = times.sort()[0];
@@ -196,8 +199,8 @@ function MegaFigure({ text }: { text: string }) {
   );
 }
 
-export async function Performance({ range: key, today }: { range: RangeKey; today: string }) {
-  const { range, shopify, meta } = await getPerformance(key, today);
+export async function Performance({ rangeKey, compare, today }: PerformanceProps) {
+  const { range, shopify, meta } = await getPerformance(rangeKey, compare, today);
   const shop: ShopifyMetrics | null = shopify.status === "ok" ? shopify.data : null;
   const ads: MetaMetrics | null = meta.status === "ok" ? meta.data : null;
   const shopCur = shop ? summarizeShop(shop.current) : null;
@@ -206,13 +209,15 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
   const adPrev = ads ? summarizeMeta(ads.previous) : null;
   const sc = shop?.currency ?? "USD";
   const mc = ads?.currency ?? "USD";
-  const retry = retryHref(key);
+  const retry = hrefFor(range);
   const baseline = range.baseline;
   const partial = range.partial;
-  const periodMeta = `${RANGE_LABEL[key]} vs ${baseline}`;
+  const comparing = range.compare !== "none";
+  const periodMeta = comparing ? `${range.label} vs ${baseline}` : range.label;
 
+  // With no comparison there are no deltas at all.
   const d = (cur: number | null | undefined, prev: number | null | undefined, better: Better, formatPrev: (n: number) => string, extra: { tiny?: boolean; mode?: "pct" | "pts" } = {}) =>
-    cur === undefined || prev === undefined ? null : computeDelta(cur, prev, { better, formatPrev, partial, ...extra });
+    !comparing || cur === undefined || prev === undefined ? null : computeDelta(cur, prev, { better, formatPrev, partial, ...extra });
 
   // Return per $1: Meta-attributed (ROAS) and blended (all Shopify sales / Meta spend). Never mixed.
   const roas = adCur?.roas ?? null;
@@ -224,11 +229,15 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
   const max = bulletMax(roas, ROAS_TARGET);
   const goalText = moneyCents(ROAS_TARGET, mc);
 
-  const daily = <T,>(days: T[] | undefined, f: (x: T) => number | null) => (days ? days.map(f) : null);
-  const sparkFor = (values: (number | null)[] | null, label: string) => (values ? { values, label: `${label}, daily, ${range.days} days` } : null);
-
-  const dates = (shop?.current ?? ads?.current ?? []).map((x) => x.date);
-  const dateLabels = dates.map((x) => formatShortDate(x));
+  // Daily points, or weekly on long ranges. Sums and ratios are per bucket; the tiles' totals use every day.
+  const days = (shop?.current ?? ads?.current ?? []).map((x) => x.date);
+  const buckets = chartBuckets(bucketDates(days, range.granularity));
+  const leftOut = buckets.length ? buckets[0].from : 0;
+  const per = range.granularity === "week" ? "weekly" : "daily";
+  const total = <T,>(rows: T[] | undefined, f: (x: T) => number | null) => (rows ? sumBy(rows.map(f), buckets) : null);
+  const rate = <T,>(rows: T[] | undefined, top: (x: T) => number | null, bottom: (x: T) => number | null) =>
+    rows ? ratioBy(rows.map(top), rows.map(bottom), buckets) : null;
+  const sparkFor = (values: (number | null)[] | null, label: string) => (values ? { values, label: `${label}, ${per}, ${range.days} days` } : null);
   const abandonedError = shop?.abandonedError ?? null;
   const abandonedDelta = d(shopCur?.abandoned, shopPrev?.abandoned, "lower", countCompact);
 
@@ -332,7 +341,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             <span className="text-[0.9375rem] font-medium text-muted">per $1</span>
           </p>
           <p className="mt-3 text-[0.78125rem] tabular-nums" data-part="delta">
-            {blended != null ? (
+            {blended != null && !comparing ? null : blended != null ? (
               <DeltaLine
                 view={computeDelta(blended, blendedPrev, {
                   better: "higher",
@@ -373,7 +382,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             sub={shopCur ? `${countExact(shopCur.orders)} ${shopCur.orders === 1 ? "order" : "orders"}` : null}
             delta={d(shopCur?.sales, shopPrev?.sales, "higher", fmtPrevMoney(sc))}
             baseline={baseline}
-            spark={sparkFor(daily(shop?.current, (x) => x.sales), "Total sales")}
+            spark={sparkFor(total(shop?.current, (x) => x.sales), "Total sales")}
           />
           <Kpi
             id="visitors"
@@ -383,7 +392,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             hint="Online store sessions (Shopify analytics)"
             delta={d(shopCur?.sessions, shopPrev?.sessions, "higher", countCompact)}
             baseline={baseline}
-            spark={shop?.sessionsAvailable ? sparkFor(daily(shop.current, (x) => x.sessions), "Visitors") : null}
+            spark={shop?.sessionsAvailable ? sparkFor(total(shop.current, (x) => x.sessions), "Visitors") : null}
           />
           <Kpi
             id="conversion"
@@ -395,7 +404,9 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
               tiny: (shopPrev?.sessions ?? 0) < TINY_BASE,
             })}
             baseline={baseline}
-            spark={shop?.sessionsAvailable ? sparkFor(daily(shop.current, (x) => ratio(x.convertedSessions, x.sessions)), "Conversion rate") : null}
+            spark={
+              shop?.sessionsAvailable ? sparkFor(rate(shop.current, (x) => x.convertedSessions, (x) => x.sessions), "Conversion rate") : null
+            }
           />
           <Kpi
             id="abandoned"
@@ -411,7 +422,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             }
             delta={abandonedError ? null : abandonedDelta}
             baseline={baseline}
-            spark={abandonedError ? null : sparkFor(daily(shop?.current, (x) => x.abandoned), "Abandoned carts")}
+            spark={abandonedError ? null : sparkFor(total(shop?.current, (x) => x.abandoned), "Abandoned carts")}
           />
         </ul>
         <SourceNote name="Shopify" result={shopify} retryHref={retry} what="sales, visitors and abandoned carts" />
@@ -433,7 +444,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             hint="Meta Ads spend for the range"
             delta={d(adCur?.spend, adPrev?.spend, "neutral", fmtPrevMoney(mc))}
             baseline={baseline}
-            spark={sparkFor(daily(ads?.current, (x) => x.spend), "Ad spend")}
+            spark={sparkFor(total(ads?.current, (x) => x.spend), "Ad spend")}
           />
           <Kpi
             id="cpc"
@@ -443,7 +454,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             sub={adCur ? `${countExact(adCur.linkClicks)} link clicks` : null}
             delta={d(adCur?.cpc, adPrev?.cpc, "lower", (n) => moneyCents(n, mc), { tiny: (adPrev?.linkClicks ?? 0) < TINY_BASE })}
             baseline={baseline}
-            spark={sparkFor(daily(ads?.current, (x) => ratio(x.spend, x.linkClicks)), "Cost per click")}
+            spark={sparkFor(rate(ads?.current, (x) => x.spend, (x) => x.linkClicks), "Cost per click")}
           />
           <Kpi
             id="roas"
@@ -453,7 +464,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
             sub={adCur ? `${countExact(adCur.purchases)} ${adCur.purchases === 1 ? "purchase" : "purchases"}` : null}
             delta={d(adCur?.roas, adPrev?.roas, "higher", multiple, { tiny: (adPrev?.spend ?? 0) < TINY_BASE })}
             baseline={baseline}
-            spark={sparkFor(daily(ads?.current, (x) => ratio(x.purchaseValue, x.spend)), "ROAS")}
+            spark={sparkFor(rate(ads?.current, (x) => x.purchaseValue, (x) => x.spend), "ROAS")}
             className="col-span-2 md:col-span-1"
           />
         </ul>
@@ -468,8 +479,10 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
               <h2 id="trend-h" className="text-[1.0625rem] font-semibold tracking-[-0.015em] text-fg">
                 Sales vs ad spend
               </h2>
-              <p className="mt-1 text-[0.78125rem] text-muted tabular-nums">
-                Daily{dateLabels.length > 1 ? ` · ${dateLabels[0]} to ${dateLabels[dateLabels.length - 1]}` : ""}
+              <p className="mt-1 text-[0.78125rem] text-muted tabular-nums" data-testid="trend-granularity">
+                {range.granularity === "week" ? "Weekly" : "Daily"}
+                {range.days > 1 ? ` · ${formatShortDate(buckets[0]?.start ?? range.start)} to ${formatShortDate(range.end)}` : ""}
+                {leftOut ? ` · the first ${leftOut === 1 ? "day is" : `${leftOut} days are`} in the totals, not the chart` : ""}
               </p>
             </div>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.78125rem] text-fg-2" aria-label="Legend">
@@ -478,7 +491,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
                   <span aria-hidden className="h-[3px] w-4 rounded-full bg-chart-sales shadow-[0_0_8px_var(--brand-glow)]" /> Sales
                 </li>
               ) : null}
-              {shop ? (
+              {shop && comparing ? (
                 <li className="flex items-center gap-2">
                   <span aria-hidden className="h-0 w-4 border-t-2 border-dashed border-chart-prior" /> Sales, {baseline}
                 </li>
@@ -490,7 +503,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
               ) : null}
             </ul>
           </div>
-          <TrendBody range={range} shop={shop} ads={ads} dates={dates} dateLabels={dateLabels} currency={sc} />
+          <TrendBody range={range} shop={shop} ads={ads} buckets={buckets} currency={sc} />
         </section>
 
         <TopAdCard meta={meta} ads={ads} />
@@ -499,41 +512,53 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
   );
 }
 
+/** "Nov 3" for a day, "Nov 3 to Nov 9" for a week (with the day count when a week is short). */
+function bucketLabel(b: Bucket) {
+  if (b.start === b.end) return formatShortDate(b.start);
+  const n = b.to - b.from;
+  return `${formatShortDate(b.start)} to ${formatShortDate(b.end)}${n < 7 ? ` (${n} days)` : ""}`;
+}
+
 function TrendBody({
   range,
   shop,
   ads,
-  dates,
-  dateLabels,
+  buckets,
   currency,
 }: {
   range: DateRange;
   shop: ShopifyMetrics | null;
   ads: MetaMetrics | null;
-  dates: string[];
-  dateLabels: string[];
+  buckets: Bucket[];
   currency: string;
 }) {
   const box = "flex h-56 items-center justify-center rounded-lg border border-dashed border-line-strong px-4 text-center text-sm text-muted sm:h-72";
   if (!shop && !ads) {
     return <p className={box}>Needs Shopify or Meta Ads</p>;
   }
-  if (dates.length < 2) {
+  if (buckets.length < 2) {
     return <p className={box}>Pick 7 days or more for a daily trend</p>;
   }
+  const n = buckets.length;
+  // The comparison period is grouped the same way from its own days, then lined up point by point.
+  const prior = shop && range.compare !== "none" ? alignTo(sumBy(shop.previous.map((x) => x.sales), chartBuckets(bucketDates(shop.previous.map((x) => x.date), range.granularity))), n) : null;
   const series = [
-    ...(ads ? [{ label: "Ad spend", values: ads.current.map((x) => x.spend), kind: "bars" as const }] : []),
-    ...(shop ? [{ label: `Sales, ${range.baseline}`, values: shop.previous.map((x) => x.sales), kind: "dashed" as const }] : []),
-    ...(shop ? [{ label: "Sales", values: shop.current.map((x) => x.sales), kind: "line" as const }] : []),
+    ...(ads ? [{ label: "Ad spend", values: sumBy(ads.current.map((x) => x.spend), buckets), kind: "bars" as const }] : []),
+    ...(prior ? [{ label: `Sales, ${range.baseline}`, values: prior, kind: "dashed" as const }] : []),
+    ...(shop ? [{ label: "Sales", values: sumBy(shop.current.map((x) => x.sales), buckets), kind: "line" as const }] : []),
   ];
+  const per = range.granularity === "week" ? "Weekly" : "Daily";
+  const from = formatShortDate(buckets[0].start);
+  const to = formatShortDate(range.end);
   return (
     <TrendChart
-      dates={dates}
-      dateLabels={dateLabels}
+      dates={buckets.map((b) => b.start)}
+      dateLabels={buckets.map((b) => formatShortDate(b.start))}
+      rowLabels={buckets.map(bucketLabel)}
       series={series}
-      formatValue={(n) => moneyExact(n, currency)}
-      formatAxis={(n, decimals) => moneyAxis(n, currency, decimals)}
-      label={`Daily sales and ad spend from ${dateLabels[0]} to ${dateLabels[dateLabels.length - 1]}`}
+      formatValue={(v) => moneyExact(v, currency)}
+      formatAxis={(v, decimals) => moneyAxis(v, currency, decimals)}
+      label={`${per} sales and ad spend from ${from} to ${to}`}
     />
   );
 }

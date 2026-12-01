@@ -56,11 +56,11 @@ export async function getSpendStatus(supabase: ServerSupabase): Promise<SpendCap
   return evaluateSpendCap(spent, cap);
 }
 
-/** Records one call's tokens and cost in ai_usage. Logging failures never fail the call. */
+/** Records one call's tokens and cost in ai_usage and returns the row id. Logging failures never fail the call. */
 export async function recordUsage(
   supabase: ServerSupabase,
   args: { itemId: string | null; agent: string; model: ModelKey; usage: Partial<Anthropic.Usage> | null | undefined },
-): Promise<void> {
+): Promise<string | null> {
   const cfg = MODELS[args.model];
   const usage = args.usage ?? {};
   const tokens = {
@@ -69,17 +69,22 @@ export async function recordUsage(
     cacheReadTokens: usage.cache_read_input_tokens ?? 0,
     cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
   };
-  const { error: insertError } = await supabase.from("ai_usage").insert({
-    item_id: args.itemId,
-    agent: args.agent,
-    model: cfg.id,
-    input_tokens: tokens.inputTokens,
-    output_tokens: tokens.outputTokens,
-    cache_read_tokens: tokens.cacheReadTokens,
-    cache_write_tokens: tokens.cacheWriteTokens,
-    cost_usd: computeCostUsd(tokens, cfg.pricing),
-  });
+  const { data, error: insertError } = await supabase
+    .from("ai_usage")
+    .insert({
+      item_id: args.itemId,
+      agent: args.agent,
+      model: cfg.id,
+      input_tokens: tokens.inputTokens,
+      output_tokens: tokens.outputTokens,
+      cache_read_tokens: tokens.cacheReadTokens,
+      cache_write_tokens: tokens.cacheWriteTokens,
+      cost_usd: computeCostUsd(tokens, cfg.pricing),
+    })
+    .select("id")
+    .maybeSingle<{ id: string }>();
   if (insertError) console.error("Failed to record AI usage", insertError.message);
+  return data?.id ?? null;
 }
 
 export interface RunStructuredArgs<S extends z.ZodType> {
@@ -96,9 +101,14 @@ export interface RunStructuredArgs<S extends z.ZodType> {
 }
 
 /** Cap check -> Claude call (structured output) -> record usage -> validate. */
-export async function runStructured<S extends z.ZodType>(
+export async function runStructured<S extends z.ZodType>(args: RunStructuredArgs<S>): Promise<z.infer<S>> {
+  return (await runStructuredWithUsage(args)).data;
+}
+
+/** runStructured, also returning the ai_usage row id of the call (null if it couldn't be recorded). */
+export async function runStructuredWithUsage<S extends z.ZodType>(
   args: RunStructuredArgs<S>,
-): Promise<z.infer<S>> {
+): Promise<{ data: z.infer<S>; usageId: string | null }> {
   const { supabase, itemId, agent, model, system, user, schema } = args;
   const cfg = MODELS[model];
 
@@ -124,7 +134,7 @@ export async function runStructured<S extends z.ZodType>(
     throw new AiApiError(friendly);
   }
 
-  await recordUsage(supabase, { itemId, agent, model, usage: response.usage });
+  const usageId = await recordUsage(supabase, { itemId, agent, model, usage: response.usage });
 
   if (response.stop_reason === "refusal") {
     throw new Error("The model declined this request. Try rewording the idea or instruction.");
@@ -152,5 +162,5 @@ export async function runStructured<S extends z.ZodType>(
         .join("; ")}`,
     );
   }
-  return parsed.data;
+  return { data: parsed.data, usageId };
 }
