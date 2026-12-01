@@ -341,7 +341,7 @@ test("seo: tracker saves the submission, adds pasted backlinks and checks them",
   await page.click("text=Add all");
   await page.locator("[data-toast]", { hasText: "4 links added" }).waitFor();
   await page.getByText("Skipped lines without an https link: not a link").waitFor();
-  assert.equal(await page.getByTestId("backlink").count(), 4);
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=backlink]").length === 4);
 
   await page.getByTestId("check-links").click();
   await page.locator("[data-toast]", { hasText: "Links checked" }).waitFor();
