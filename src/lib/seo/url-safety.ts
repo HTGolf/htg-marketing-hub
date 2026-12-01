@@ -196,6 +196,8 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
   const redirects: RedirectHop[] = [];
   const maxRedirects = opts.maxRedirects ?? MAX_REDIRECTS;
   const started = Date.now();
+  // One deadline for the whole call, redirects included, so a chain can't multiply the wait.
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
   let current = raw;
   const refuse = (error: string): SafeFetchResult => ({ ok: false, refused: true, error, url: raw, redirects });
 
@@ -219,7 +221,7 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
         redirect: "manual",
         cache: "no-store",
         headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5" },
-        signal: AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS),
+        signal,
       });
     } catch (e) {
       const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
