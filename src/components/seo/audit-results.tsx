@@ -120,7 +120,7 @@ export function SiteChecks({ audit }: { audit: FullAudit }) {
       <Check
         ok={s.sitemap.present}
         label="Sitemap"
-        detail={s.sitemap.present ? `${s.sitemap.urls} addresses${s.sitemap.isIndex ? ` across ${s.sitemap.children} sitemaps` : ""}` : "Not found"}
+        detail={s.sitemap.present ? `${s.sitemap.urls} addresses${s.sitemap.isIndex ? ` across ${s.sitemap.children} sitemap${s.sitemap.children === 1 ? "" : "s"}` : ""}` : "Not found"}
       />
       <Check
         ok={s.httpsRedirect === "skipped" ? null : s.httpsRedirect === "ok"}

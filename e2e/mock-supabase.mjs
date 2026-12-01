@@ -16,6 +16,11 @@ const TABLES = [
   "assistant_conversations",
   "assistant_messages",
   "item_photos",
+  "seo_audits",
+  "seo_questions",
+  "seo_question_results",
+  "seo_press_releases",
+  "seo_backlinks",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -53,6 +58,13 @@ const CHECKS = {
     source: ["upload", "generated"],
     status: ["ready", "generating", "failed"],
   },
+  seo_audits: { status: ["running", "done", "failed"] },
+  seo_press_releases: { status: ["draft", "submitted", "published"] },
+  seo_backlinks: {
+    dofollow: ["yes", "no", "unknown"],
+    check_status: ["unchecked", "live", "no_link", "gone", "error", "refused"],
+  },
+  seo_question_results: { engine: ["ChatGPT", "Google AI Overviews", "Gemini", "Perplexity", "Claude", "Copilot", "Other"] },
 };
 // Storage (migration 0004): one private bucket, signed-in users only, 8 MB, jpg/png/webp.
 const BUCKETS = { "item-photos": { limit: 8 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } };
@@ -76,6 +88,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     assistant_conversations: [],
     assistant_messages: [],
     item_photos: [],
+    seo_audits: [],
+    seo_questions: [],
+    seo_question_results: [],
+    seo_press_releases: [],
+    seo_backlinks: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -347,6 +364,28 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         created_by: claims.sub, created_at: t, updated_at: t, ...row,
       };
     }
+    if (table === "seo_audits") {
+      return {
+        id: crypto.randomUUID(), status: "running", phase: null, pages_done: 0, pages_planned: 0, score: null, summary: null,
+        issues: null, pages: null, site: null, state: null, error: null, version: 0, lease_until: null, created_by: claims.sub,
+        started_at: t, finished_at: null, updated_at: t, ...row,
+      };
+    }
+    if (table === "seo_questions") return { id: crypto.randomUUID(), created_by: claims.sub, created_at: t, ...row };
+    if (table === "seo_question_results") return { id: crypto.randomUUID(), notes: "", created_by: claims.sub, created_at: t, ...row };
+    if (table === "seo_press_releases") {
+      return {
+        id: crypto.randomUUID(), item_id: null, topic: "", headline: "", subheadline: "", dateline: "", body: "", boilerplate: "",
+        contact: "", anchors: [], keywords: [], status: "draft", submitted_on: null, cost_usd: null, package_name: "",
+        report_url: "", drafted_at: null, created_by: claims.sub, created_at: t, updated_at: t, ...row,
+      };
+    }
+    if (table === "seo_backlinks") {
+      return {
+        id: crypto.randomUUID(), outlet: "", found_on: null, dofollow: "unknown", check_status: "unchecked", check_rel: null,
+        check_detail: null, checked_at: null, created_by: claims.sub, created_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -372,6 +411,14 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (String(row.caption ?? "").length > 300) return 'new row for relation "item_photos" violates check constraint';
     }
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
+    if (table === "seo_audits" && !row.site_url) return 'null value in column "site_url" violates not-null constraint';
+    if (table === "seo_backlinks" && !db.seo_press_releases.some((r) => r.id === row.press_id)) {
+      return 'insert or update on table "seo_backlinks" violates foreign key constraint "seo_backlinks_press_id_fkey"';
+    }
+    if (table === "seo_question_results" && !db.seo_questions.some((r) => r.id === row.question_id)) {
+      return 'insert or update on table "seo_question_results" violates foreign key constraint';
+    }
+    if (table === "seo_questions" && !String(row.question ?? "").trim()) return 'new row for relation "seo_questions" violates check constraint';
     if (table === "assistant_messages") {
       if (!row.conversation_id) return 'null value in column "conversation_id" violates not-null constraint';
       if (!CALL_STATUSES.includes(row.status ?? null)) return 'new row for relation "assistant_messages" violates check constraint';
@@ -486,7 +533,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       }
       for (const row of hit) {
         Object.assign(row, patch);
-        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations", "item_photos"].includes(table)) {
+        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations", "item_photos", "seo_audits", "seo_press_releases"].includes(table)) {
           row.updated_at = now();
         }
       }
@@ -504,6 +551,15 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (table === "marketing_items") {
         const gone = new Set(hit.map((r) => r.id));
         db.item_photos = db.item_photos.filter((p) => !gone.has(p.item_id));
+        for (const r of db.seo_press_releases) if (gone.has(r.item_id)) r.item_id = null;
+      }
+      if (table === "seo_press_releases") {
+        const gone = new Set(hit.map((r) => r.id));
+        db.seo_backlinks = db.seo_backlinks.filter((b) => !gone.has(b.press_id));
+      }
+      if (table === "seo_questions") {
+        const gone = new Set(hit.map((r) => r.id));
+        db.seo_question_results = db.seo_question_results.filter((b) => !gone.has(b.question_id));
       }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
@@ -631,6 +687,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.assistant_conversations = [];
         db.assistant_messages = [];
         db.item_photos = [];
+        db.seo_audits = [];
+        db.seo_questions = [];
+        db.seo_question_results = [];
+        db.seo_press_releases = [];
+        db.seo_backlinks = [];
         objects.clear();
         storageTokens.clear();
         missingTables.clear();
