@@ -168,6 +168,7 @@ test("command field: Ctrl+K focuses it and Enter opens the assistant with the te
 
 const BARE = process.env.E2E_BARE_URL;
 const BROKEN = process.env.E2E_BROKEN_URL;
+const SCOPE = process.env.E2E_SCOPE_URL;
 const SHOPIFY_MOCK = process.env.E2E_SHOPIFY_URL;
 
 function expected(cur, prev) {
@@ -368,6 +369,28 @@ test("performance: Meta failing leaves Shopify working", async () => {
   await page.goto(`${BROKEN}/settings`);
   assert.match(await page.getByTestId("connection-meta").innerText(), /Error[\s\S]*Meta rejected the access token/);
   assert.match(await page.getByTestId("connection-shopify").innerText(), /Connected[\s\S]*HTG e2e store/);
+});
+
+test("performance: a refused permission is named, and sales still load", async () => {
+  // This store's app lacks read_orders, so Shopify refuses abandoned checkouts.
+  await page.goto(`${SCOPE}/`);
+  await page.getByTestId("performance").waitFor();
+  const e = expected([1, 30], [31, 60]);
+  assert.equal(await kpiValue("total-sales"), compactUsd(e.shop.sales));
+  assert.equal(await kpiValue("abandoned"), "—");
+  assert.match(await page.getByTestId("kpi-abandoned").innerText(), /Needs the read_orders scope/);
+  assert.match(
+    await page.getByTestId("note-abandoned").innerText(),
+    /refused abandoned checkouts\. The app doesn't have the read_orders scope\. Add the read_orders scope/,
+  );
+  assert.equal(await page.getByTestId("note-Shopify").count(), 0);
+
+  await page.goto(`${SCOPE}/settings`);
+  const conn = await page.getByTestId("connection-shopify").innerText();
+  assert.match(conn, /Connected, missing permission[\s\S]*HTG e2e store[\s\S]*read_orders/);
+  assert.doesNotMatch(conn, /Check in Vercel/);
+  await page.getByTestId("connections").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, "home2-settings-missing-permission-1440.png"), fullPage: true });
 });
 
 test("settings: connections show connected without any token values", async () => {

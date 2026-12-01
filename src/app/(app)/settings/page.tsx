@@ -162,7 +162,7 @@ function Connection({
         Connected
       </span>
     ) : status.status === "error" ? (
-      <span className="pill border-bad-line bg-bad-wash text-bad">Error</span>
+      <span className="pill border-bad-line bg-bad-wash text-bad">{status.problem === "permission" ? "Connected, missing permission" : "Error"}</span>
     ) : (
       <span className="pill text-muted">Not connected</span>
     );
@@ -178,9 +178,17 @@ function Connection({
           {status.auth ? ` · ${status.auth}` : ""}
         </p>
       ) : status.status === "error" ? (
-        <p className="mt-1 text-[0.8125rem] text-bad">{status.message}</p>
+        <>
+          {status.detail ? (
+            <p className="mt-1 text-[0.8125rem] text-muted">
+              {status.detail}
+              {status.auth ? ` · ${status.auth}` : ""}
+            </p>
+          ) : null}
+          <p className="mt-1 text-[0.8125rem] text-bad">{status.message}</p>
+        </>
       ) : null}
-      {status.status !== "connected" ? (
+      {status.status !== "connected" && status.problem !== "permission" ? (
         <div className="mt-3">
           <p className="text-[0.75rem] text-muted">{status.status === "not_connected" ? "Add in Vercel:" : "Check in Vercel:"}</p>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">

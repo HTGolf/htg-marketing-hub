@@ -42,6 +42,11 @@ export interface ShopifyMetrics {
   sessionsAvailable: boolean;
   /** True when there were more abandoned checkouts than the connector reads, so the count is a floor. */
   abandonedCapped: boolean;
+  /**
+   * Set when abandoned checkouts could not be read (sales still show): a full sentence for the page and a few
+   * words for the tile. The abandoned counts are 0 then and must not be shown as numbers.
+   */
+  abandonedError?: { message: string; short: string } | null;
 }
 
 export interface MetaDay {
@@ -83,4 +88,6 @@ export interface ConnectionStatus {
   missing?: string[];
   /** Which credential style is in use, for the Settings page. */
   auth?: string;
+  /** "permission": the credentials work but something the app needs was refused. */
+  problem?: "permission";
 }

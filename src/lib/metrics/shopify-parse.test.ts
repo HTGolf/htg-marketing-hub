@@ -7,6 +7,9 @@ import {
   readShopifyConfig,
   salesQuery,
   sessionsQuery,
+  shopifyErrorMessage,
+  shopifyTokenErrorCode,
+  shopifyTokenErrorMessage,
   tableRows,
 } from "./shopify-parse";
 
@@ -34,6 +37,63 @@ describe("Shopify config", () => {
     });
     expect(c).toMatchObject({ ok: true, domain: "htgolf.myshopify.com", baseUrl: "http://127.0.0.1:9999", auth: { kind: "client" } });
     expect(normalizeShopDomain("htgolf")).toBe("htgolf.myshopify.com");
+  });
+
+  it("normalises pasted store addresses and trims every value", () => {
+    expect(normalizeShopDomain("  https://htgolf.myshopify.com/ \n")).toBe("htgolf.myshopify.com");
+    expect(normalizeShopDomain("http://htgolf.myshopify.com//")).toBe("htgolf.myshopify.com");
+    expect(normalizeShopDomain("htgolf.myshopify.com?x=1")).toBe("htgolf.myshopify.com");
+    expect(normalizeShopDomain("https://admin.shopify.com/store/htgolf/settings")).toBe("htgolf.myshopify.com");
+    expect(normalizeShopDomain("   ")).toBe("");
+    const c = readShopifyConfig({
+      SHOPIFY_STORE_DOMAIN: " https://htgolf.myshopify.com/ ",
+      SHOPIFY_CLIENT_ID: " fake-id\n",
+      SHOPIFY_CLIENT_SECRET: "\tfake-secret ",
+    });
+    expect(c).toEqual({
+      ok: true,
+      domain: "htgolf.myshopify.com",
+      baseUrl: "https://htgolf.myshopify.com",
+      auth: { kind: "client", clientId: "fake-id", clientSecret: "fake-secret" },
+    });
+    expect(readShopifyConfig({ SHOPIFY_STORE_DOMAIN: "x", SHOPIFY_CLIENT_ID: " ", SHOPIFY_CLIENT_SECRET: "s" })).toEqual({
+      ok: false,
+      missing: ["SHOPIFY_CLIENT_ID"],
+    });
+  });
+});
+
+describe("Shopify token errors", () => {
+  it("reads only a short error code from the body", () => {
+    expect(shopifyTokenErrorCode({ error: "invalid_client", error_description: "Client authentication failed" })).toBe("invalid_client");
+    expect(shopifyTokenErrorCode({ errors: "shop_not_permitted" })).toBe("shop_not_permitted");
+    expect(
+      shopifyTokenErrorCode({ error_description: "Oauth error shop_not_permitted: Client credentials cannot be performed on this shop." }),
+    ).toBe("shop_not_permitted");
+    expect(shopifyTokenErrorCode({ error: "Something long with the secret abc123 in it" })).toBeNull();
+    expect(shopifyTokenErrorCode("invalid_client")).toBeNull();
+    expect(shopifyTokenErrorCode(null)).toBeNull();
+  });
+
+  it("maps wrong credentials, a store outside the organization and an unknown store", () => {
+    const bad = /client ID or secret/;
+    expect(shopifyTokenErrorMessage(400, { error: "invalid_client" })).toMatch(bad);
+    expect(shopifyTokenErrorMessage(401, { error: "application_cannot_be_found" })).toMatch(bad);
+    expect(shopifyTokenErrorMessage(401, null)).toMatch(bad);
+    const org = /install the app on the store.*same Shopify organization/;
+    expect(shopifyTokenErrorMessage(400, { error: "shop_not_permitted" })).toMatch(org);
+    expect(shopifyTokenErrorMessage(403, { error_description: "Oauth error shop_not_permitted: Client credentials cannot be performed on this shop." })).toMatch(org);
+    expect(shopifyTokenErrorMessage(404, null)).toMatch(/store not found.*name\.myshopify\.com/);
+    expect(shopifyTokenErrorMessage(404, "<html>Not found</html>")).toMatch(/store not found/);
+  });
+
+  it("otherwise shows the status and the code, never the description", () => {
+    expect(shopifyTokenErrorMessage(400, { error: "invalid_request", error_description: "client_secret=fake-secret is malformed" })).toBe(
+      "Couldn't get an access token from Shopify (HTTP 400, invalid_request).",
+    );
+    expect(shopifyTokenErrorMessage(500, null)).toBe("Couldn't get an access token from Shopify (HTTP 500).");
+    expect(shopifyTokenErrorMessage(400, { error: "fake-secret value" })).not.toMatch(/fake-secret/);
+    expect(shopifyErrorMessage("token")).toBe("Couldn't get an access token from Shopify.");
   });
 });
 

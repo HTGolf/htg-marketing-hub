@@ -14,9 +14,15 @@ export type ShopifyConfig =
   | { ok: false; missing: string[] }
   | { ok: true; domain: string; baseUrl: string; auth: ShopifyAuth };
 
-/** "htgolf", "htgolf.myshopify.com" or "https://htgolf.myshopify.com/" -> "htgolf.myshopify.com". */
+/**
+ * "htgolf", "htgolf.myshopify.com", "https://htgolf.myshopify.com/" or the admin address
+ * "admin.shopify.com/store/htgolf" -> "htgolf.myshopify.com". Whitespace, the scheme and any path are dropped.
+ */
 export function normalizeShopDomain(value: string): string {
-  let v = value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  let v = value.trim().toLowerCase().replace(/^https?:\/\//, "");
+  const admin = /^admin\.shopify\.com\/store\/([a-z0-9][a-z0-9-]*)/.exec(v);
+  if (admin) return `${admin[1]}.myshopify.com`;
+  v = v.replace(/[/?#].*$/, "").replace(/\.+$/, "");
   if (v && !v.includes(".")) v = `${v}.myshopify.com`;
   return v;
 }
@@ -169,15 +175,95 @@ export function abandonedSearch(range: DateRange): string {
   return `created_at:>=${from} AND created_at:<${to}`;
 }
 
+/**
+ * The OAuth error code from a failed token request body: `{ "error": "invalid_client", "error_description": "…" }`.
+ * Only a short snake_case code is returned, so nothing from the description (which could echo what was sent)
+ * ever reaches the page. Shopify's documented "Oauth error shop_not_permitted: …" text is recognised in the
+ * description too, since that code is the one the owner most needs to see.
+ */
+export function shopifyTokenErrorCode(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const code = [b.error, b.errors].find((v): v is string => typeof v === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(v.trim()));
+  if (code) return code.trim();
+  const text = [b.error_description, b.error, b.errors].filter((v): v is string => typeof v === "string").join(" ");
+  return /\bshop_not_permitted\b/.test(text) ? "shop_not_permitted" : null;
+}
+
+const BAD_CLIENT_CODES = new Set(["invalid_client", "unauthorized_client", "invalid_client_id", "application_cannot_be_found"]);
+
+/** A plain sentence for a failed client-credentials token request (POST /admin/oauth/access_token). */
+export function shopifyTokenErrorMessage(status: number, body: unknown): string {
+  const code = shopifyTokenErrorCode(body);
+  if (code === "shop_not_permitted") {
+    return "Shopify won't issue a token for this store: install the app on the store, and make sure the store is in the same Shopify organization as the app.";
+  }
+  if ((code && BAD_CLIENT_CODES.has(code)) || (!code && status === 401)) {
+    return "Shopify rejected the app's client ID or secret. Copy both again from the app's settings in the Dev Dashboard.";
+  }
+  if (status === 404) {
+    return "Shopify store not found. Set SHOPIFY_STORE_DOMAIN to the store's name.myshopify.com address.";
+  }
+  return `Couldn't get an access token from Shopify (HTTP ${status}${code ? `, ${code}` : ""}).`;
+}
+
+/** The two things Home reads from Shopify, and the scope each needs (shopify.dev Admin GraphQL reference). */
+export type ShopifyCapability = "reports" | "checkouts";
+export const SHOPIFY_REQUIRED_SCOPES: Record<ShopifyCapability, string> = {
+  reports: "read_reports",
+  checkouts: "read_orders",
+};
+
+/** True when the granted handles include `scope`. A write_ scope includes its read_ scope. */
+export function hasShopifyScope(granted: readonly string[], scope: string): boolean {
+  return granted.includes(scope) || (scope.startsWith("read_") && granted.includes(`write_${scope.slice(5)}`));
+}
+
+/**
+ * What to do when Shopify refused one capability. `granted` is the app's scope list when it could be read
+ * (currentAppInstallation.accessScopes), otherwise null. With the scope granted and access still refused, the
+ * usual cause is Protected customer data access, which ShopifyQL needs (level 2) and checkouts carry.
+ */
+export function shopifyPermissionMessage(
+  cap: ShopifyCapability,
+  granted: readonly string[] | null,
+  authKind: ShopifyAuth["kind"] = "client",
+): string {
+  const scope = SHOPIFY_REQUIRED_SCOPES[cap];
+  const what = cap === "reports" ? "the sales and visitor reports" : "abandoned checkouts";
+  const has = granted ? hasShopifyScope(granted, scope) : null;
+  const missingNote = has === false ? ` The app doesn't have the ${scope} scope.` : "";
+  if (has === true) {
+    return (
+      `Shopify refused ${what} although the app has ${scope}. Request Protected customer data access for the app ` +
+      "(name, email, phone and address) in the Dev Dashboard, release a new app version, and approve the update on the store."
+    );
+  }
+  if (authKind === "token") {
+    return (
+      `Shopify refused ${what}.${missingNote} Add the ${scope} scope to the custom app in the store admin, reinstall it, ` +
+      "and put the new token in SHOPIFY_ADMIN_TOKEN."
+    );
+  }
+  const pcd = cap === "reports" ? ", and declare Protected customer data access" : "";
+  return (
+    `Shopify refused ${what}.${missingNote} Add the ${scope} scope to the app in the Dev Dashboard, release a new app version, ` +
+    `approve the update on the store${pcd}.`
+  );
+}
+
+/** A few words for a tile whose number could not be read. */
+export function shopifyPermissionShort(cap: ShopifyCapability, granted: readonly string[] | null): string {
+  const scope = SHOPIFY_REQUIRED_SCOPES[cap];
+  if (granted && hasShopifyScope(granted, scope)) return "Needs customer data access";
+  return `Needs the ${scope} scope`;
+}
+
 /** Short, safe messages for the page. Never includes tokens or response bodies. */
 export function shopifyErrorMessage(kind: "http" | "graphql" | "timeout" | "network" | "token", status?: number): string {
   if (kind === "timeout") return "Shopify took too long to answer.";
   if (kind === "network") return "Couldn't reach Shopify.";
-  if (kind === "token") {
-    return status === 400 || status === 401 || status === 404
-      ? "Shopify rejected the app's client ID or secret."
-      : "Couldn't get an access token from Shopify.";
-  }
+  if (kind === "token") return status ? shopifyTokenErrorMessage(status, null) : "Couldn't get an access token from Shopify.";
   if (kind === "graphql") return "Shopify couldn't run the report. Check the app's scopes.";
   if (status === 401) return "Shopify rejected the access token.";
   if (status === 402) return "The Shopify store is unavailable (billing).";

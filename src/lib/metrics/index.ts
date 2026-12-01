@@ -18,7 +18,7 @@ const cachedShopify = unstable_cache(
     void account;
     return { data: await fetchShopifyMetrics(range), fetchedAt: new Date().toISOString() };
   },
-  ["metrics-shopify-v1"],
+  ["metrics-shopify-v2"],
   { revalidate: METRICS_CACHE_SECONDS, tags: ["metrics"] },
 );
 

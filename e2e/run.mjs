@@ -58,6 +58,8 @@ const password2 = crypto.randomBytes(12).toString("base64url");
 const supabase = await mockSupabase.start({ email, password, others: [{ email: email2, password: password2 }] });
 const claude = await mockClaude.start();
 const shopify = await mockShopify.start();
+// A store whose app lacks read_orders: abandoned checkouts are refused, sales still work.
+const shopifyNoOrders = await mockShopify.start({ deny: ["abandonedCheckouts"], scopes: ["read_reports"] });
 const meta = await mockMeta.start();
 const metaDown = await mockMeta.start({ fail: true });
 // Three app servers from one build: fully connected, nothing connected, and Meta failing.
@@ -67,6 +69,8 @@ const barePort = await freePort();
 const bareUrl = `http://127.0.0.1:${barePort}`;
 const brokenPort = await freePort();
 const brokenUrl = `http://127.0.0.1:${brokenPort}`;
+const scopePort = await freePort();
+const scopeUrl = `http://127.0.0.1:${scopePort}`;
 
 const env = {
   ...process.env,
@@ -126,6 +130,7 @@ try {
     startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url) }),
     startApp(barePort, bareUrl, {}),
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
+    startApp(scopePort, scopeUrl, { ...shopifyEnv, SHOPIFY_API_BASE_URL: shopifyNoOrders.url }),
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
@@ -141,6 +146,7 @@ try {
     E2E_CLAUDE_URL: claude.url,
     E2E_BARE_URL: bareUrl,
     E2E_BROKEN_URL: brokenUrl,
+    E2E_SCOPE_URL: scopeUrl,
     E2E_SHOPIFY_URL: shopify.url,
     E2E_META_URL: meta.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
@@ -153,6 +159,7 @@ try {
   await supabase.close();
   await claude.close();
   await shopify.close();
+  await shopifyNoOrders.close();
   await meta.close();
   await metaDown.close();
 }
