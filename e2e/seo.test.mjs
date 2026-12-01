@@ -81,6 +81,8 @@ before(async () => {
   await login(page, BASE);
   await fetch(`${CLAUDE}/__reset`);
   await fetch(`${SITE}/__version?v=1`);
+  // node --test runs the files in name order, so seo-fix and seo-keywords (which audit too) come first: start clean.
+  await fetch(`${SUPABASE}/__clear?tables=seo_audits,seo_fix_changes,seo_fix_ticks,seo_fix_drafts`, { method: "POST" });
 });
 after(async () => {
   await fetch(`${SITE}/__delay?ms=0`).catch(() => {});
@@ -271,8 +273,16 @@ test("seo: How to improve on the audit tab is generated only on a button press a
 });
 
 test("seo: Search and AI shows Search Console as not connected, AI readiness and tracked questions", async () => {
+  // The bare server has no Search Console variables (the main one talks to e2e/mock-google.mjs). Cookies are per
+  // host, not per port, so it gets its own browser context.
+  const bareContext = await browser.newContext({ viewport: DESKTOP });
+  const bare = await bareContext.newPage();
+  await login(bare, BARE);
+  await bare.goto(`${BARE}/seo/search`);
+  assert.match(await bare.getByTestId("google-card").innerText(), /Not connected[\s\S]*GSC_SITE_URL/);
+  assert.match(await bare.getByTestId("opps-empty").innerText(), /once Search Console is connected/);
+  await bareContext.close();
   await page.goto(`${BASE}/seo/search`);
-  assert.match(await page.getByTestId("google-card").innerText(), /Not connected[\s\S]*GSC_SITE_URL/);
   const ai = await page.getByTestId("ai-readiness").innerText();
   assert.match(ai, /GPTBot \(OpenAI\)\s+Blocked in robots\.txt/);
   assert.match(ai, /ClaudeBot \(Anthropic\)\s+Allowed/);

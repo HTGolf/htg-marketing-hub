@@ -1,11 +1,16 @@
 import { AuditRunner } from "@/components/seo/audit-runner";
 import { DiffPanel, History, IssueList, ScoreCard, SiteChecks } from "@/components/seo/audit-results";
+import { FixList } from "@/components/seo/fix-list";
 import { SeoSetup, SeoTabs } from "@/components/seo/seo-tabs";
 import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
 import { readSeoConfig } from "@/lib/seo/config";
 import { diffAudits } from "@/lib/seo/diff";
+import { loadFixListData } from "@/lib/seo/fix-list-data";
+import { FIX_SETUP_MESSAGE } from "@/lib/seo/fix-store";
+import { missingFixScopes, type FixAccess } from "@/lib/seo/fix-targets";
+import { cachedScopes, liveAdminClient } from "@/lib/seo/shopify-seo";
 import { loadAuditOverview } from "@/lib/seo/store";
 import { stopCodeOf, STOP_MESSAGES, type StopCode } from "@/lib/seo/storefront-messages";
 import { CATEGORY_ORDER, type Category } from "@/lib/seo/types";
@@ -89,6 +94,16 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
     ? await getSuggestionState(supabase, "seo", SEO_SCOPE_KEY, { userId: auth.user?.id ?? null, input: seoInput(latest) })
     : null;
 
+  // The fix list reads the database only. The one outside read is the Shopify app's granted scopes (Admin API,
+  // cached for a minute), so the page can show Fix buttons or say exactly which scopes to add.
+  const fixes = latest ? await loadFixListData(supabase, latest) : null;
+  let access: FixAccess = { kind: "not_connected" };
+  const shopify = latest ? liveAdminClient() : null;
+  if (shopify) {
+    const granted = await cachedScopes(shopify);
+    access = granted ? { kind: "ok", granted, missing: missingFixScopes(granted) } : { kind: "unknown" };
+  }
+
   return (
     <div>
       {header(<AuditRunner initial={running} hasResults={Boolean(latest)} />)}
@@ -113,6 +128,19 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
             <SectionHeading id="site-title" title="Site checks" />
             <SiteChecks audit={latest} />
           </section>
+          {fixes ? (
+            <FixList
+              rows={fixes.rows}
+              category={category as Category | null}
+              ticks={fixes.ticks}
+              ready={fixes.ready}
+              drafts={fixes.drafts}
+              changes={fixes.changes}
+              access={access}
+              aiConfigured={isAiConfigured()}
+              setupMessage={FIX_SETUP_MESSAGE}
+            />
+          ) : null}
           {diff && previous ? <DiffPanel diff={diff} previousDate={previous.started_at} /> : null}
           <IssueList audit={latest} category={category as Category | null} />
           <History runs={history} />

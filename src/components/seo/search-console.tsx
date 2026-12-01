@@ -18,6 +18,7 @@ import { siteUrlKind, type GscContext, type GscProblem } from "@/lib/seo/gsc-err
 import {
   GSC_RANGE_KEYS,
   GSC_RANGE_LABEL,
+  GSC_TOP_ROWS,
   PERMISSION_LABEL,
   formatPosition,
   gscRangeHref,
@@ -27,8 +28,12 @@ import {
   type GscRangeKey,
   type GscTopRow,
 } from "@/lib/seo/gsc-data";
+import type { FixAccess } from "@/lib/seo/fix-targets";
+import { opportunitiesFrom } from "@/lib/seo/opportunities-load";
 import type { GscData } from "@/lib/seo/search-console";
 import { loadSearchConsole } from "@/lib/seo/search-console-load";
+import type { Issue } from "@/lib/seo/types";
+import { Opportunities } from "./opportunities";
 
 export const EMPTY_MESSAGE =
   "Connected. Google has no search data for this property yet. That is expected before launch; numbers appear a few days after pages are indexed.";
@@ -179,7 +184,8 @@ function ProblemPanel({ problem, context }: { problem: GscProblem; context: GscC
   );
 }
 
-function TopTable({ id, title, rows, kind }: { id: string; title: string; rows: GscTopRow[]; kind: "query" | "page" }) {
+function TopTable({ id, title, rows: all, kind }: { id: string; title: string; rows: GscTopRow[]; kind: "query" | "page" }) {
+  const rows = all.slice(0, GSC_TOP_ROWS);
   return (
     <section className="card min-w-0 p-5 sm:p-6" aria-labelledby={`${id}-title`} data-testid={id}>
       <h3 id={`${id}-title`} className="panel-title">
@@ -336,9 +342,28 @@ function Results({ data }: { data: GscData }) {
   );
 }
 
-/** The whole "Google search results" section. */
-export async function SearchConsoleSection({ rangeKey, today }: { rangeKey: GscRangeKey; today: string }) {
+/**
+ * The whole "Google search results" section, with the keyword opportunities under it. `issues` and `origin` come
+ * from the latest audit and SEO_SITE_URL (for the title and description rule and the Fix mapping); `access` is the
+ * Shopify app's write access, as on the Site audit tab.
+ */
+export async function SearchConsoleSection({
+  rangeKey,
+  today,
+  issues,
+  origin,
+  access,
+  aiConfigured,
+}: {
+  rangeKey: GscRangeKey;
+  today: string;
+  issues: Issue[];
+  origin: string | null;
+  access: FixAccess;
+  aiConfigured: boolean;
+}) {
   const result = await loadSearchConsole(rangeKey, today);
+  const opps = opportunitiesFrom(result, issues, origin);
   const state = result.status === "ok" ? (result.data.hasData ? "connected" : "empty") : result.status === "not_connected" ? "not_connected" : "error";
 
   return (
@@ -393,6 +418,7 @@ export async function SearchConsoleSection({ rangeKey, today }: { rangeKey: GscR
           <ProblemPanel problem={result.problem} context={result.context} />
         </div>
       )}
+      <Opportunities state={opps.state} opportunities={opps.opportunities} rangeLabel={opps.rangeLabel} access={access} aiConfigured={aiConfigured} />
     </section>
   );
 }

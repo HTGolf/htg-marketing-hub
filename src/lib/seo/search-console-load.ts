@@ -8,7 +8,7 @@ import { unstable_cache } from "next/cache";
 import { readGscConfig } from "./gsc-auth";
 import { GscError, unavailableProblem } from "./gsc-errors";
 import { resolveGscRange, type GscRange, type GscRangeKey } from "./gsc-data";
-import { fetchSearchConsole, searchConsoleResult } from "./search-console";
+import { fetchSearchConsole, gscEndpoints, searchConsoleResult } from "./search-console";
 
 export const GSC_CACHE_SECONDS = 3600;
 export const GSC_CACHE_TAG = "gsc";
@@ -19,9 +19,9 @@ const cached = unstable_cache(
     void account;
     const read = readGscConfig();
     if (!read.ok) throw new GscError(read.problem.kind === "missing" ? read.problem : unavailableProblem());
-    return { data: await fetchSearchConsole(read.config, range), fetchedAt: new Date().toISOString() };
+    return { data: await fetchSearchConsole(read.config, range, gscEndpoints()), fetchedAt: new Date().toISOString() };
   },
-  ["gsc-v1"],
+  ["gsc-v2"],
   { revalidate: GSC_CACHE_SECONDS, tags: [GSC_CACHE_TAG] },
 );
 

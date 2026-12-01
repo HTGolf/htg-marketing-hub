@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearTokenCache, normalizePrivateKey, type GscConfig } from "./gsc-auth";
 import { GscError } from "./gsc-errors";
 import { resolveGscRange } from "./gsc-data";
-import { fetchSearchConsole, searchConsoleEnv, searchConsoleResult, type GscData } from "./search-console";
+import { fetchSearchConsole, gscEndpoints, searchConsoleEnv, searchConsoleResult, type GscData } from "./search-console";
 
 const { privateKey: PEM } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -56,6 +56,9 @@ const withData = (body: Record<string, unknown>) => {
       ],
     });
   }
+  if (dims.join() === "query,page") {
+    return json(200, { rows: [{ keys: ["junior golf clubs", "https://harrytaylorgolf.com/collections/junior"], clicks: 3, impressions: 40, ctr: 0.075, position: 4.2 }] });
+  }
   if (dims[0] === "query") return json(200, { rows: [{ keys: ["junior golf clubs"], clicks: 3, impressions: 40, ctr: 0.075, position: 4.2 }] });
   return json(200, { rows: [{ keys: ["https://harrytaylorgolf.com/collections/junior"], clicks: 4, impressions: 90, ctr: 0.044, position: 5 }] });
 };
@@ -74,9 +77,12 @@ describe("fetchSearchConsole", () => {
     expect(g.seen[0].url).toBe("https://oauth2.googleapis.com/token");
     expect(g.seen[1]).toMatchObject({ method: "GET", auth: "Bearer tok-1" });
     const queries = g.seen.filter((s) => s.url.endsWith("/searchAnalytics/query"));
-    expect(queries).toHaveLength(3);
+    expect(queries).toHaveLength(4);
     expect(queries.every((q) => q.method === "POST" && q.auth === "Bearer tok-1")).toBe(true);
-    expect(queries.map((q) => (q.body?.dimensions as string[])[0]).sort()).toEqual(["date", "page", "query"]);
+    expect(queries.map((q) => (q.body?.dimensions as string[]).join("+")).sort()).toEqual(["date", "page", "query", "query+page"]);
+    // The lists read further than the 25 shown, for the opportunity rules; the pairs map queries to pages.
+    expect(queries.find((q) => (q.body?.dimensions as string[]).join() === "query")?.body?.rowLimit).toBe(250);
+    expect(queries.find((q) => (q.body?.dimensions as string[]).join() === "query,page")?.body?.rowLimit).toBe(1000);
     // One token for every call.
     expect(g.seen.filter((s) => s.url.includes("oauth2"))).toHaveLength(1);
 
@@ -87,6 +93,24 @@ describe("fetchSearchConsole", () => {
     expect(data.previous[0]).toMatchObject({ date: "2026-11-15", clicks: 2 });
     expect(data.queries).toEqual([{ key: "junior golf clubs", clicks: 3, impressions: 40, ctr: 0.075, position: 4.2 }]);
     expect(data.pages[0].key).toBe("https://harrytaylorgolf.com/collections/junior");
+    expect(data.detail.pairs).toEqual([
+      { query: "junior golf clubs", page: "https://harrytaylorgolf.com/collections/junior", clicks: 3, impressions: 40, ctr: 0.075, position: 4.2 },
+    ]);
+  });
+
+  it("uses the test-only base address for the token and the API when GSC_API_BASE_URL is set", async () => {
+    expect(gscEndpoints({})).toEqual({});
+    const ep = gscEndpoints({ GSC_API_BASE_URL: "http://127.0.0.1:9999/" });
+    expect(ep).toEqual({ apiBase: "http://127.0.0.1:9999/webmasters/v3", tokenUrl: "http://127.0.0.1:9999/token" });
+    const seen: string[] = [];
+    const fetch = vi.fn(async (url: string) => {
+      seen.push(url);
+      if (url.endsWith("/token")) return json(200, { access_token: "tok-m", expires_in: 3600 });
+      if (url.endsWith(`/sites/${ENC}`)) return json(200, { siteUrl: SITE, permissionLevel: "siteRestrictedUser" });
+      return json(200, {});
+    });
+    await fetchSearchConsole(cfg, range, { fetch, ...ep });
+    expect(seen.every((u) => u.startsWith("http://127.0.0.1:9999/"))).toBe(true);
   });
 
   it("reports no data when Google returns no rows (before launch)", async () => {
@@ -208,5 +232,12 @@ describe("searchConsoleResult", () => {
 describe("searchConsoleEnv", () => {
   it("lists unset variable names", () => {
     expect(searchConsoleEnv({ GSC_SITE_URL: "x", GSC_CLIENT_EMAIL: " " })).toEqual({ configured: false, missing: ["GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY"] });
+  });
+});
+
+describe("gscEndpoints safety", () => {
+  it("ignores a base address that is not on this machine", () => {
+    expect(gscEndpoints({ GSC_API_BASE_URL: "https://example.com/" })).toEqual({});
+    expect(gscEndpoints({ GSC_API_BASE_URL: "not a url" })).toEqual({});
   });
 });

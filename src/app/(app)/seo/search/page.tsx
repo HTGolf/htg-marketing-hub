@@ -5,7 +5,11 @@ import { SearchConsoleSection } from "@/components/seo/search-console";
 import { SeoTabs } from "@/components/seo/seo-tabs";
 import { CheckIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { isAiConfigured } from "@/lib/ai/run";
 import { formatTimestamp, todayIso } from "@/lib/format";
+import { missingFixScopes, type FixAccess } from "@/lib/seo/fix-targets";
+import { auditOrigin } from "@/lib/seo/opportunities-load";
+import { cachedScopes, liveAdminClient } from "@/lib/seo/shopify-seo";
 import { listQuestions } from "@/lib/seo/press-data";
 import { gscToday, parseGscRange } from "@/lib/seo/gsc-data";
 import { latestAuditSummary } from "@/lib/seo/store";
@@ -51,6 +55,13 @@ export default async function SeoSearchPage({ searchParams }: { searchParams: Pr
   const latest = audit.ok ? audit.data : null;
   const prelaunch = Boolean(latest?.summary?.prelaunch);
   const has = (code: string) => Boolean(latest?.issues.some((i) => i.code === code));
+  // Fix buttons on the opportunities: the Shopify app's granted scopes (cached for a minute), as on the Site audit tab.
+  let access: FixAccess = { kind: "not_connected" };
+  const shopify = liveAdminClient();
+  if (shopify) {
+    const granted = await cachedScopes(shopify);
+    access = granted ? { kind: "ok", granted, missing: missingFixScopes(granted) } : { kind: "unknown" };
+  }
 
   return (
     <div>
@@ -65,7 +76,14 @@ export default async function SeoSearchPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       <Suspense key={rangeKey} fallback={<GoogleSkeleton />}>
-        <SearchConsoleSection rangeKey={rangeKey} today={gscDay} />
+        <SearchConsoleSection
+          rangeKey={rangeKey}
+          today={gscDay}
+          issues={latest?.issues ?? []}
+          origin={auditOrigin()}
+          access={access}
+          aiConfigured={isAiConfigured()}
+        />
       </Suspense>
 
       <div className="mt-10">
