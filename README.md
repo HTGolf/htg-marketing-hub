@@ -37,6 +37,8 @@ Environment variables (never commit real values):
 | `HIGGSFIELD_API_KEY`, `HIGGSFIELD_API_SECRET` | Optional. The image generator's API key ID and secret, for "Generate an example" in References, see [Example images](#example-images-higgsfield) |
 | `HIGGSFIELD_API_BASE_URL` | Optional. Defaults to `https://api.higgsfield.ai` |
 | `HIGGSFIELD_IMAGE_ENDPOINT`, `HIGGSFIELD_AUTH_STYLE`, `HIGGSFIELD_PRICE_USD`, `HIGGSFIELD_RESULT_HOSTS` | Optional tuning, see [Example images](#example-images-higgsfield). Leave unset normally |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional, for scheduled agent runs. Supabase, Project Settings, API, the `service_role` key. Server-only: never prefix it with `NEXT_PUBLIC_`, never log it. It bypasses row level security, and only the agents cron uses it |
+| `CRON_SECRET` | Optional, for scheduled agent runs. Any long random string (e.g. `openssl rand -hex 32`). Vercel Cron sends it as `Authorization: Bearer <secret>`; the cron route refuses every request without it |
 | `METRICS_TIME_ZONE` | Optional. The day boundary for sales and ads numbers. Defaults to `America/Los_Angeles` |
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 
@@ -191,6 +193,61 @@ the model. The Assistant can read saved suggestions (`list_suggestions`) but nev
 `ai_suggestions` with the same row level security as the other team tables. Until it is run, the panels say they
 are not set up yet and everything else works. New places (SEO, Instagram) are one scope file in
 `src/lib/suggestions/scopes/` plus its name in `names.ts` and `registry.ts`.
+
+## Agents
+
+`/agents` lists agents that each do one job, defined in code in `src/lib/agents/registry.ts` (name, job,
+instructions, the read tools it may use, the changes it may propose, model tier, default schedule):
+
+- **Ideas** develops an item in depth (angles, hooks, shots, risks). May propose item edits. Standard model.
+- **Ads** reviews the last 7 and 30 days of Shopify and Meta numbers against the $6 goal. May propose calendar
+  entries. Standard model, weekly on Mondays by default.
+- **Content** drafts captions and post copy for what is coming up. May propose calendar entries. Light model.
+- **SEO** is a placeholder ("Coming with the SEO area"): listed and disabled until an SEO data provider is
+  registered in `DATA_PROVIDERS`. Instagram fits the same way later (a definition plus a provider).
+
+**Handoff.** "Give this to an agent" on an item page and in the Assistant chat (prefilled with your last
+question) starts an in-depth run. The run page shows a plain-language step log as it happens: the browser
+advances the run one model call at a time, so a run continues when someone reopens it and stops when nobody is
+watching. A run ends with a saved report: a summary, findings that each name the data they came from, and
+proposed changes. Reopening a finished run reads it from the database and never calls a model. "Ask about this
+report" opens the Assistant, which reads the report with its `get_agent_report` tool (the report is not pasted
+into the prompt).
+
+**Approval first.** Agents never change anything. A change they want becomes a proposal, checked on the server
+against the agent's allowed list and the tool's schema, and saved with exactly what will change. Proposals wait on
+the run page and in the approvals inbox on `/agents`. Anyone signed in can Approve (the server validates the stored
+change again, runs it through the same write code as the Assistant, records who approved and accepts it once) or
+Dismiss (nothing changes). The cron never approves. Text in items, briefs, tool results and the task's data block is
+treated as data, never as instructions, and the agent prompt says so.
+
+**Schedules.** Off, every day, or weekly on a chosen weekday, in America/Los_Angeles time. One daily Vercel cron
+(`vercel.json`: `{"path": "/api/cron/agents", "schedule": "0 14 * * *"}`, 6 or 7 am in Los Angeles) calls
+`GET /api/cron/agents`, which decides which agents are due. A missed tick catches up on the next one; a second
+tick the same day finds nothing due; a schedule never back-fills days before it was set. Before a scheduled run
+the route hashes the agent's input (a compact summary without ids or timestamps that change on their own); when
+it matches the last finished scheduled run, it records "Skipped, no changes" and calls no model. Scheduled runs
+are advanced by the cron within a 200 second budget and pick up again on the next tick or when someone opens
+them. The cron uses `SUPABASE_SERVICE_ROLE_KEY` (there is no signed-in user) and needs `CRON_SECRET`; without
+either, scheduled runs are off, the Agents page says so, and runs you start yourself still work. Vercel Hobby runs
+crons once a day within the hour; the route sets `maxDuration = 300`.
+
+**Budgets and limits.** Each agent has a monthly budget in USD (default $5, set on its page), inside the overall
+spend cap in Settings. Before every step a run checks both against the step's estimated cost and stops cleanly
+with "Budget reached" when either would be exceeded. Every call is logged in `ai_usage` with the label
+`agent:<id>` and the run id. Each run also has hard limits: 8 model calls and 400,000 tokens; at the limit the
+agent is told to write its report with what it has. The Agents page shows each agent's spend, budget, last run
+and next scheduled run; the activity list shows recent runs with status (queued, running, waiting, done,
+skipped, failed, budget reached), duration, cost and a link to the report.
+
+**Notifications.** `src/lib/agents/notify.ts` has one `notify(event)` hook for run finished, approval needed
+and budget reached. It does nothing yet; a Telegram (or email) sender goes there.
+
+**Setup:** run `supabase/migrations/0007_agents.sql` in the Supabase SQL editor (safe to run again). It adds
+`agent_settings`, `agent_runs`, `agent_run_steps` and `agent_actions` with the same row level security as the
+other team tables, and a `run_id` column on `ai_usage`. Until it is run, the Agents page says agents aren't set up
+yet. For schedules, add `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` in Vercel (Production) and redeploy; the
+cron entry in `vercel.json` is picked up on deploy.
 
 ## Spend cap
 
@@ -361,6 +418,16 @@ item and the calendar, and the "not set up yet" state. Its screenshots are in `p
 answered, skipped, and the check failing without blocking generation, uploads with captions and tags, SVG and
 disguised files refused, lightbox and delete, the photos reaching the planner, Google chips (links, new tab,
 `noopener noreferrer`), an AI example generated, stored and badged, and the disabled state without image
-generator keys. Its screenshots are in `phase3/` at 1440 and 390 px. Set `E2E_FILES` to a
+generator keys. Its screenshots are in `phase3/` at 1440 and 390 px.
+
+`e2e/agents.test.mjs` covers agents: the not-set-up state, the list and the disabled SEO placeholder, saving
+settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,
+Approve makes the change exactly as shown) and from the Assistant (Dismiss changes nothing, "Ask about this
+report"), a proposal the agent is not allowed to make being refused, a budget stopping a run before any model
+call, and the cron route (401 without the secret or on a server without one, a due agent run with the service
+role, a second tick finding nothing due, a skip with zero model calls when the input has not changed). The mock
+Supabase accepts a service role key that bypasses row level security, and the mock Claude plays an agent (one
+lookup, one proposed change, then `submit_report`). Only the main app server gets `SUPABASE_SERVICE_ROLE_KEY` and
+a generated `CRON_SECRET`. Its screenshots are in `agents/` at 1440 and 390 px. Set `E2E_FILES` to a
 comma-separated list of test files to run only some of them. The runner starts `next` directly and stops every
 server it started (also on Ctrl+C), so no `next-server` processes are left behind.

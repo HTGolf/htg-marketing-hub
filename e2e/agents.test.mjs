@@ -68,8 +68,11 @@ before(async () => {
   page.on("dialog", (d) => assert.fail(`unexpected browser dialog: ${d.message()}`));
   await signIn(page);
 });
+// This file runs first (files run in name order): leave the mocks as fresh as it found them, so the other files
+// see no agent runs, items, chats or AI spend from here.
 after(async () => {
-  await claudeDelay(0);
+  await resetClaude();
+  await fetch(`${SUPABASE}/__reset`, { method: "POST" });
   await browser?.close();
 });
 
@@ -127,7 +130,7 @@ test("agents: list, nav, SEO placeholder disabled, settings page", async () => {
 
   await page.goto(`${BASE}/agents/seo`);
   assert.match(await page.getByTestId("agent-unavailable").innerText(), /Coming with the SEO area/i);
-  assert.ok(await page.locator("[data-testid=agent-settings] fieldset").isDisabled());
+  assert.ok(await page.locator("#budget").isDisabled(), "settings are locked");
 
   // Settings save to agent_settings; a weekly schedule names its day.
   await page.goto(`${BASE}/agents/ads`);
