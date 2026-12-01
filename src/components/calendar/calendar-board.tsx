@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, FilmIcon, PlusIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, FilmIcon, InstagramIcon, PlusIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   entryToItem,
   firstOfMonth,
+  instagramToItems,
   itemsByDay,
   itemsByStartDay,
   lastOfMonth,
@@ -21,6 +22,7 @@ import {
   spanDays,
   type CalItem,
   type CalendarEntryRow,
+  type InstagramCalSource,
   type ShootSource,
   type WeekBar,
   weekdayOf,
@@ -40,6 +42,13 @@ function href(month: string | null, channel: Filter | null) {
   return s ? `/calendar?${s}` : "/calendar";
 }
 
+/** Where a derived bar links to: shoots open their item, Instagram posts open the composer. Entries open the dialog. */
+function linkFor(item: CalItem): string | null {
+  if (item.kind === "shoot") return `/items/${item.itemId}`;
+  if (item.kind === "instagram") return `/instagram/${item.postId}`;
+  return null;
+}
+
 function describe(item: CalItem) {
   const when = item.end > item.start ? `${formatDate(item.start)} to ${formatDate(item.end)}` : formatDate(item.start);
   return `${item.title}, ${item.kind === "shoot" ? "Shoot" : item.channel}, ${when}${item.status ? `, ${item.status}` : ""}`;
@@ -51,18 +60,20 @@ export function CalendarBoard({
   today,
   entries,
   items,
+  posts = [],
 }: {
   month: string;
   channel: Filter | null;
   today: string;
   entries: CalendarEntryRow[];
   items: (ShootSource & { id: string })[];
+  posts?: InstagramCalSource[];
 }) {
   const ym = useMemo(() => monthOf(`${month}-01`), [month]);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
 
-  const all = useMemo(() => [...entries.map(entryToItem), ...shootsToItems(items)], [entries, items]);
+  const all = useMemo(() => [...entries.map(entryToItem), ...shootsToItems(items), ...instagramToItems(posts)], [entries, items, posts]);
   const visible = useMemo(() => (channel ? all.filter((i) => i.channel === channel) : all), [all, channel]);
 
   const weeks = useMemo(() => monthGrid(ym), [ym]);
@@ -315,9 +326,11 @@ function Bar({ bar, onOpen }: { bar: WeekBar; onOpen: (item: CalItem) => void })
   ].join(" ");
   const style = { gridColumn: `${bar.colStart} / ${bar.colEnd + 1}`, gridRow: bar.lane + 2 };
   const label = describe(item);
+  const link = linkFor(item);
   const content = (
     <>
       {shoot ? <FilmIcon size={12} className="shrink-0" /> : null}
+      {item.kind === "instagram" ? <InstagramIcon size={12} className="shrink-0" /> : null}
       <span className={`truncate ${done ? "line-through decoration-muted" : ""}`}>{item.title}</span>
       {item.status === "Live" && !bar.continuesBefore ? (
         <span aria-hidden className="ml-auto shrink-0 text-[0.625rem] font-semibold tracking-[0.08em] text-good uppercase">
@@ -326,8 +339,8 @@ function Bar({ bar, onOpen }: { bar: WeekBar; onOpen: (item: CalItem) => void })
       ) : null}
     </>
   );
-  return shoot ? (
-    <Link href={`/items/${item.itemId}`} className={cls} style={style} aria-label={label} title={label} data-bar={item.key}>
+  return link ? (
+    <Link href={link} className={cls} style={style} aria-label={label} title={label} data-bar={item.key}>
       {content}
     </Link>
   ) : (
@@ -357,10 +370,12 @@ function AgendaRow({ item, onOpen }: { item: CalItem; onOpen: (item: CalItem) =>
         </span>
       </span>
       {shoot ? <FilmIcon size={16} className="mt-0.5 shrink-0 text-fg-2" /> : null}
+      {item.kind === "instagram" ? <InstagramIcon size={16} className="mt-0.5 shrink-0 text-fg-2" /> : null}
     </>
   );
-  return shoot ? (
-    <Link href={`/items/${item.itemId}`} className={cls} aria-label={describe(item)}>
+  const link = linkFor(item);
+  return link ? (
+    <Link href={link} className={cls} aria-label={describe(item)} data-agenda-item={item.key}>
       {content}
     </Link>
   ) : (

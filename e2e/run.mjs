@@ -170,7 +170,7 @@ try {
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/instagram.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,

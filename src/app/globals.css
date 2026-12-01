@@ -85,6 +85,19 @@
   --ch-tint: 16%;
   --ch-tint-hover: 26%;
 
+  /* Instagram preview: Instagram's own dark-mode colours, so the preview looks like the app, not like the hub. */
+  --ig-bg: #000000;
+  --ig-fg: #f5f5f5;
+  --ig-muted: #a8a8a8;
+  --ig-line: #262626;
+  --ig-tile: #1a1a1a;
+  --ig-tile-2: #232323;
+  --ig-dot: rgb(255 255 255 / 0.35);
+  --ig-dot-on: #0095f6;
+  --ig-badge: rgb(18 18 18 / 0.7);
+  --ig-bezel: #1c1d20;
+  --ig-bezel-edge: rgb(255 255 255 / 0.14);
+
   /* Charts */
   --chart-sales: #ff5277;
   --chart-sales-glow: #e8285a;
@@ -160,6 +173,17 @@
   --color-status-shooting: var(--status-shooting);
   --color-status-editing: var(--status-editing);
   --color-status-live: var(--status-live);
+  --color-ig-bg: var(--ig-bg);
+  --color-ig-fg: var(--ig-fg);
+  --color-ig-muted: var(--ig-muted);
+  --color-ig-line: var(--ig-line);
+  --color-ig-tile: var(--ig-tile);
+  --color-ig-tile-2: var(--ig-tile-2);
+  --color-ig-dot: var(--ig-dot);
+  --color-ig-dot-on: var(--ig-dot-on);
+  --color-ig-badge: var(--ig-badge);
+  --color-ig-bezel: var(--ig-bezel);
+  --color-ig-bezel-edge: var(--ig-bezel-edge);
   --color-chart-sales: var(--chart-sales);
   --color-chart-sales-glow: var(--chart-sales-glow);
   --color-chart-prior: var(--chart-prior);
