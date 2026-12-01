@@ -234,3 +234,10 @@ describe("searchConsoleEnv", () => {
     expect(searchConsoleEnv({ GSC_SITE_URL: "x", GSC_CLIENT_EMAIL: " " })).toEqual({ configured: false, missing: ["GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY"] });
   });
 });
+
+describe("gscEndpoints safety", () => {
+  it("ignores a base address that is not on this machine", () => {
+    expect(gscEndpoints({ GSC_API_BASE_URL: "https://example.com/" })).toEqual({});
+    expect(gscEndpoints({ GSC_API_BASE_URL: "not a url" })).toEqual({});
+  });
+});

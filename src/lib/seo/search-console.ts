@@ -80,6 +80,13 @@ export interface GscDeps extends AuthDeps {
 export function gscEndpoints(env: Record<string, string | undefined> = process.env): { apiBase?: string; tokenUrl?: string } {
   const base = env.GSC_API_BASE_URL?.trim().replace(/\/+$/, "");
   if (!base) return {};
+  // Only a mock on this machine is ever accepted, so a wrong value can never send the Google sign-in elsewhere.
+  try {
+    const host = new URL(base).hostname;
+    if (host !== "127.0.0.1" && host !== "localhost" && host !== "[::1]") return {};
+  } catch {
+    return {};
+  }
   return { apiBase: `${base}/webmasters/v3`, tokenUrl: `${base}/token` };
 }
 
