@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { EMBED_COOKIE, authCookieOptions } from "@/lib/embed";
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -7,6 +8,8 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
     {
+      // Inside the Shopify admin the auth cookies must be SameSite=None; Secure; Partitioned (see lib/embed).
+      cookieOptions: authCookieOptions(cookieStore.get(EMBED_COOKIE)?.value === "1"),
       cookies: {
         getAll() {
           return cookieStore.getAll();

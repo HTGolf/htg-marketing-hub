@@ -83,7 +83,13 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
   const storageTokens = new Map();
   // Tables a test has made "missing" (as if their migration had not been run).
   const missingTables = new Set();
-  const refreshTokens = new Map(); // token -> session id
+  // Sessions and refresh tokens behave like GoTrue: every refresh rotates the token; reusing a rotated token is
+  // accepted only within a short reuse window (it returns the session's current token), after that the whole
+  // session is revoked. Sign-out revokes the caller's session (scope=local) or all of the user's (global).
+  const sessions = new Map(); // session id -> { userId, active }
+  const refreshTokens = new Map(); // token -> { sessionId, revokedAt: ms | null }
+  const authCfg = { accessTtl: 3600, reuseWindowMs: 10_000, failRefresh: 0, failStatus: 503 };
+  const authLog = []; // { kind, at, status }
   const pkceCodes = new Map();
   const otpHashes = new Map(); // token_hash -> type
 
@@ -118,10 +124,13 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     if (claims.exp < Date.now() / 1000) return null;
     return claims;
   }
-  function newSession(user = users[0]) {
+  function newSession(user = users[0], sessionId = null, keepRefresh = null) {
     const iat = Math.floor(Date.now() / 1000);
-    const expiresIn = 3600;
-    const sessionId = crypto.randomUUID();
+    const expiresIn = authCfg.accessTtl;
+    if (!sessionId) {
+      sessionId = crypto.randomUUID();
+      sessions.set(sessionId, { userId: user.id, active: true });
+    }
     const access = sign({
       iss: "mock-supabase/auth/v1",
       aud: "authenticated",
@@ -134,8 +143,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       iat,
       exp: iat + expiresIn,
     });
-    const refresh = crypto.randomBytes(9).toString("base64url");
-    refreshTokens.set(refresh, user.id);
+    const refresh = keepRefresh ?? crypto.randomBytes(9).toString("base64url");
+    if (!keepRefresh) refreshTokens.set(refresh, { sessionId, revokedAt: null });
     return {
       access_token: access,
       token_type: "bearer",
@@ -178,6 +187,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       const grant = url.searchParams.get("grant_type");
       const body = await readBody(req);
       if (grant === "password") {
+        authLog.push({ kind: "password", at: Date.now(), status: 200 });
         const user = users.find((u) => u.email.toLowerCase() === String(body.email ?? "").toLowerCase());
         if (!user || body.password !== user.password) {
           return authError(res, 400, "invalid_credentials", "Invalid login credentials");
@@ -185,10 +195,33 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return send(res, 200, newSession(user));
       }
       if (grant === "refresh_token") {
-        if (!refreshTokens.has(body.refresh_token)) {
+        if (authCfg.failRefresh > 0) {
+          authCfg.failRefresh--;
+          authLog.push({ kind: "refresh", at: Date.now(), status: authCfg.failStatus });
+          return authError(res, authCfg.failStatus, "unexpected_failure", "Service unavailable");
+        }
+        const rt = refreshTokens.get(body.refresh_token);
+        const sess = rt && sessions.get(rt.sessionId);
+        if (!rt || !sess?.active) {
+          authLog.push({ kind: "refresh", at: Date.now(), status: 400 });
           return authError(res, 400, "refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
         }
-        return send(res, 200, newSession(userById(refreshTokens.get(body.refresh_token))));
+        if (rt.revokedAt != null && Date.now() - rt.revokedAt > authCfg.reuseWindowMs) {
+          // Reuse outside the window: treat as stolen and end the whole session.
+          sess.active = false;
+          authLog.push({ kind: "refresh-reuse", at: Date.now(), status: 400 });
+          return authError(res, 400, "refresh_token_already_used", "Invalid Refresh Token: Already Used");
+        }
+        if (rt.revokedAt != null) {
+          // Reuse inside the window (parallel requests with the same token): like GoTrue, hand back the session's
+          // current refresh token so every response converges on it.
+          const active = [...refreshTokens].find(([, r]) => r.sessionId === rt.sessionId && r.revokedAt == null)?.[0];
+          authLog.push({ kind: "refresh-reused-in-window", at: Date.now(), status: 200 });
+          return send(res, 200, newSession(userById(sess.userId), rt.sessionId, active ?? null));
+        }
+        rt.revokedAt = Date.now();
+        authLog.push({ kind: "refresh", at: Date.now(), status: 200 });
+        return send(res, 200, newSession(userById(sess.userId), rt.sessionId));
       }
       if (grant === "pkce") {
         if (!pkceCodes.has(body.auth_code)) return authError(res, 400, "flow_state_not_found", "invalid flow state");
@@ -199,6 +232,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     }
     if (sub === "user" && method === "GET") {
       const claims = bearerClaims(req);
+      authLog.push({ kind: "user", at: Date.now(), status: claims ? 200 : 401 });
+      if (claims?.session_id && sessions.get(claims.session_id)?.active === false) {
+        return authError(res, 403, "session_not_found", "Session from session_id claim in JWT does not exist");
+      }
       const user = claims && userById(claims.sub);
       return user ? send(res, 200, userObj(user)) : authError(res, 401, "bad_jwt", "invalid JWT");
     }
@@ -213,7 +250,19 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       }
       return send(res, 200, userObj(user));
     }
-    if (sub === "logout" && method === "POST") return send(res, 204);
+    if (sub === "logout" && method === "POST") {
+      const claims = bearerClaims(req);
+      const scope = url.searchParams.get("scope") ?? "global";
+      authLog.push({ kind: `logout-${scope}`, at: Date.now(), status: 204 });
+      if (claims) {
+        for (const [id, sess] of sessions) {
+          if (scope === "global" ? sess.userId === claims.sub : scope === "others" ? sess.userId === claims.sub && id !== claims.session_id : id === claims.session_id) {
+            sess.active = false;
+          }
+        }
+      }
+      return send(res, 204);
+    }
     if (sub === "recover" && method === "POST") return send(res, 200, {});
     if (sub === "verify" && method === "POST") {
       const body = await readBody(req);
@@ -605,6 +654,15 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       // Test-only: list stored objects (keys, types and sizes; never the bytes).
       if (p === "/__objects" && req.method === "GET") {
         return send(res, 200, [...objects].map(([key, o]) => ({ key, type: o.type, size: o.bytes.length, owner: o.owner })));
+      }
+      // Test-only: auth behaviour knobs ({ accessTtl, reuseWindowMs, failRefresh, failStatus }) and the auth log.
+      if (p === "/__auth" && req.method === "POST") {
+        Object.assign(authCfg, await readBody(req));
+        if (url.searchParams.get("clearLog") === "1") authLog.length = 0;
+        return send(res, 200, authCfg);
+      }
+      if (p === "/__auth" && req.method === "GET") {
+        return send(res, 200, { cfg: authCfg, log: authLog, sessions: [...sessions.values()] });
       }
       if (p === "/__otp" && req.method === "POST") {
         const body = await readBody(req);

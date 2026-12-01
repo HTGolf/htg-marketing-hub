@@ -31,6 +31,15 @@ export function shopDay(k) {
   };
 }
 
+/**
+ * Refund variant, like a quiet month on the live store: no orders, and refunds push two days below zero. The
+ * last 30 days total -$30 with 0 orders; the 30 before are all $0.
+ */
+export function shopDayRefunds(k) {
+  const sales = k === 4 ? -45 : k === 11 ? -10 : k === 18 ? 25 : 0;
+  return { sales, orders: 0, sessions: 20 + (k % 3), converted: 0 };
+}
+
 /** Abandoned checkouts created `k` days ago (noon in Los Angeles). One every third day, a few more lately; recovered ones (every 10) are not abandoned. */
 export function checkoutsOn(k) {
   const out = [];
