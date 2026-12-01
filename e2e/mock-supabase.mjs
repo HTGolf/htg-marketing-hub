@@ -26,6 +26,8 @@ const TABLES = [
   "agent_runs",
   "agent_run_steps",
   "agent_actions",
+  "instagram_posts",
+  "instagram_post_media",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -65,6 +67,12 @@ const CHECKS = {
   },
   agent_run_steps: { role: ["task", "assistant", "tool_result", "note"] },
   agent_actions: { status: ["pending", "approved", "failed", "dismissed"] },
+  instagram_posts: {
+    format: ["feed", "carousel", "reel"],
+    crop_ratio: ["1:1", "4:5", "1.91:1"],
+    status: ["draft", "scheduled", "publishing", "published", "failed"],
+  },
+  instagram_post_media: { kind: ["image", "video"], source: ["upload", "item_photo"] },
   item_photos: {
     tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
     source: ["upload", "generated"],
@@ -79,7 +87,11 @@ const CHECKS = {
   seo_question_results: { engine: ["ChatGPT", "Google AI Overviews", "Gemini", "Perplexity", "Claude", "Copilot", "Other"] },
 };
 // Storage (migration 0004): one private bucket, signed-in users only, 8 MB, jpg/png/webp.
-const BUCKETS = { "item-photos": { limit: 8 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } };
+const BUCKETS = {
+  "item-photos": { limit: 8 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] },
+  // Migration 0008: originals and rendered JPEGs for Instagram, 15 MB.
+  "instagram-media": { limit: 15 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] },
+};
 const CALL_STATUSES = [null, "auto", "pending", "approved", "declined", "skipped", "failed"];
 
 /** `others` adds more sign-in accounts ({ email, password }), e.g. a second teammate. */
@@ -111,6 +123,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     agent_runs: [],
     agent_run_steps: [],
     agent_actions: [],
+    instagram_posts: [],
+    instagram_post_media: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -436,6 +450,20 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         created_at: t, ...row,
       };
     }
+    if (table === "instagram_posts") {
+      return {
+        id: crypto.randomUUID(), format: "feed", caption: "", crop_ratio: "4:5", item_id: null, status: "draft", scheduled_at: null,
+        scheduled_by: null, scheduled_by_name: null, approved_hash: null, publishing_started_at: null, publish_requested_at: null,
+        container_id: null, ig_media_id: null, permalink: null, published_at: null, published_via: null, published_by: null,
+        published_by_name: null, error: null, created_by: claims.sub, created_by_name: null, created_at: t, updated_at: t, ...row,
+      };
+    }
+    if (table === "instagram_post_media") {
+      return {
+        id: crypto.randomUUID(), position: 0, kind: "image", source: "upload", source_photo_id: null, crop: null, final_path: null,
+        final_key: null, ig_container_id: null, created_by: claims.sub, created_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -468,6 +496,21 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     }
     if ((table === "agent_run_steps" || table === "agent_actions") && !db.agent_runs.some((r) => r.id === row.run_id)) {
       return `insert or update on table "${table}" violates foreign key constraint "${table}_run_id_fkey"`;
+    }
+    if (table === "instagram_posts") {
+      if ([...String(row.caption ?? "")].length > 2200) return 'new row for relation "instagram_posts" violates check constraint';
+      if (row.status === "scheduled" && (!row.scheduled_at || !row.approved_hash)) {
+        return 'new row for relation "instagram_posts" violates check constraint "instagram_posts_check"';
+      }
+      if (row.item_id != null && !db.marketing_items.some((i) => i.id === row.item_id)) {
+        return 'insert or update on table "instagram_posts" violates foreign key constraint "instagram_posts_item_id_fkey"';
+      }
+    }
+    if (table === "instagram_post_media") {
+      if (!db.instagram_posts.some((p) => p.id === row.post_id)) {
+        return 'insert or update on table "instagram_post_media" violates foreign key constraint "instagram_post_media_post_id_fkey"';
+      }
+      if (!row.source_path || !(row.width > 0) || !(row.height > 0)) return 'new row for relation "instagram_post_media" violates check constraint';
     }
     if (table === "agent_runs" && !row.task) return 'null value in column "task" violates not-null constraint';
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
@@ -618,6 +661,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.item_photos = db.item_photos.filter((p) => !gone.has(p.item_id));
         for (const r of db.agent_runs) if (gone.has(r.item_id)) r.item_id = null;
         for (const r of db.seo_press_releases) if (gone.has(r.item_id)) r.item_id = null;
+        for (const r of db.instagram_posts) if (gone.has(r.item_id)) r.item_id = null;
+      }
+      if (table === "instagram_posts") {
+        const gone = new Set(hit.map((r) => r.id));
+        db.instagram_post_media = db.instagram_post_media.filter((m) => !gone.has(m.post_id));
       }
       if (table === "seo_press_releases") {
         const gone = new Set(hit.map((r) => r.id));
@@ -692,9 +740,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       storageTokens.delete(String(url.searchParams.get("token")));
       return putObject(req, res, bucket, objectPath, t.owner, false);
     }
-    // Everything else: signed-in users only (the bucket policies are for the authenticated role).
+    // Everything else: signed-in users (the bucket policies are for the authenticated role) or the service role
+    // (the cron), which bypasses storage policies like it does row level security.
     const claims = bearerClaims(req);
-    if (!claims || claims.role !== "authenticated") return storageError(res, 403, "Unauthorized", "new row violates row-level security policy");
+    if (!claims || (claims.role !== "authenticated" && claims.role !== "service_role")) return storageError(res, 403, "Unauthorized", "new row violates row-level security policy");
     if (sub.startsWith("object/upload/sign/") && req.method === "POST") {
       const { bucket, path: objectPath } = splitKey(sub.slice("object/upload/sign/".length));
       if (!BUCKETS[bucket]) return storageError(res, 404, "Bucket not found", "Bucket not found");
@@ -763,6 +812,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.agent_runs = [];
         db.agent_run_steps = [];
         db.agent_actions = [];
+        db.instagram_posts = [];
+        db.instagram_post_media = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();
