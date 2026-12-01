@@ -129,7 +129,16 @@ export async function checkResolvesPublic(url: URL, opts: SafetyOptions & { look
 }
 
 export interface SafeFetchOptions extends SafetyOptions {
-  method?: "GET" | "HEAD";
+  method?: "GET" | "HEAD" | "POST";
+  /** POST only: sent as application/x-www-form-urlencoded. Never logged or echoed back. */
+  form?: Record<string, string>;
+  /**
+   * Cookies for this run. They are sent only to the jar's own origin and only over https (or http to loopback in
+   * local test mode); Set-Cookie is taken only from responses on that origin.
+   */
+  cookies?: CookieJar;
+  /** false: a redirect response is returned as is (status and location) and its target is never requested. */
+  followRedirects?: boolean;
   /** When set, every hop (including the first) must stay on this origin. */
   sameOrigin?: string;
   /** Content types whose body is read; others are reported without a body. */
@@ -151,6 +160,8 @@ export type SafeFetchResult =
   | {
       ok: true;
       status: number;
+      /** Only set when followRedirects is false and the response was a redirect. */
+      location?: string | null;
       url: string;
       finalUrl: string;
       redirects: RedirectHop[];
@@ -214,18 +225,43 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
     const dns = await checkResolvesPublic(url, opts);
     if (dns) return refuse(dns);
 
+    // The form (a password, for the storefront sign-in) goes only with the first request, never with a redirect.
+    const method = hop === 0 ? (opts.method ?? "GET") : opts.method === "HEAD" ? "HEAD" : "GET";
+    const headers: Record<string, string> = {
+      "User-Agent": USER_AGENT,
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
+    };
+    const cookie = opts.cookies?.header(url, opts);
+    if (cookie) headers.Cookie = cookie;
+    let body: string | undefined;
+    if (method === "POST") {
+      headers["Content-Type"] = "application/x-www-form-urlencoded";
+      body = new URLSearchParams(opts.form ?? {}).toString();
+    }
     let res: Response;
     try {
-      res = await doFetch(url.href, {
-        method: opts.method ?? "GET",
-        redirect: "manual",
-        cache: "no-store",
-        headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5" },
-        signal,
-      });
+      res = await doFetch(url.href, { method, redirect: "manual", cache: "no-store", headers, body, signal });
     } catch (e) {
       const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
       return { ok: false, refused: false, error: timeout ? "timed out" : "could not connect", url: raw, redirects };
+    }
+    opts.cookies?.store(url, setCookiesOf(res), opts);
+
+    if (res.status >= 300 && res.status < 400 && opts.followRedirects === false) {
+      await res.body?.cancel().catch(() => {});
+      return {
+        ok: true,
+        status: res.status,
+        location: res.headers.get("location"),
+        url: raw,
+        finalUrl: url.href,
+        redirects,
+        contentType: "",
+        body: null,
+        bytes: 0,
+        truncated: false,
+        timeMs: Date.now() - started,
+      };
     }
 
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
@@ -241,14 +277,14 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
     }
 
     const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    const wanted = opts.method !== "HEAD" && (opts.accept ?? ["text/html"]).some((t) => contentType === t);
-    let body: string | null = null;
+    const wanted = method !== "HEAD" && (opts.accept ?? ["text/html"]).some((t) => contentType === t);
+    let text: string | null = null;
     let bytes = Number(res.headers.get("content-length") ?? 0) || 0;
     let truncated = false;
     if (wanted) {
       const read = await readCapped(res, opts.maxBytes ?? MAX_BYTES).catch(() => null);
       if (read) {
-        body = read.text;
+        text = read.text;
         bytes = read.bytes;
         truncated = read.truncated;
       }
@@ -262,10 +298,97 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
       finalUrl: url.href,
       redirects,
       contentType,
-      body,
+      body: text,
       bytes,
       truncated,
       timeMs: Date.now() - started,
     };
+  }
+}
+
+function setCookiesOf(res: Response): string[] {
+  const h = res.headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof h.getSetCookie === "function") return h.getSetCookie();
+  const one = res.headers.get("set-cookie");
+  return one ? [one] : [];
+}
+
+const MAX_COOKIES = 50;
+const MAX_COOKIE_BYTES = 4096;
+
+/**
+ * A minimal cookie jar for one audit step, held in memory only. It is bound to one origin: cookies are taken from
+ * and sent to that exact origin (scheme, host and port) and nowhere else, whatever a cookie's Domain attribute
+ * says. Secure cookies go only over https. Paths are ignored (every cookie is sent on every request to the
+ * origin), which is all a storefront sign-in needs.
+ */
+export class CookieJar {
+  readonly origin: string;
+  private readonly jar = new Map<string, { value: string; secure: boolean; expires: number | null }>();
+
+  constructor(origin: string) {
+    this.origin = new URL(origin).origin;
+  }
+
+  /** True only for the jar's origin over https, or http to loopback when local test mode is on. */
+  private allowed(url: URL, opts: SafetyOptions): boolean {
+    if (url.origin !== this.origin) return false;
+    if (url.protocol === "https:") return true;
+    return Boolean(opts.allowLocal) && url.protocol === "http:" && isLoopbackHost(url.hostname);
+  }
+
+  store(url: URL, setCookies: string[], opts: SafetyOptions = {}): void {
+    if (!this.allowed(url, opts)) return;
+    for (const line of setCookies) {
+      if (line.length > MAX_COOKIE_BYTES) continue;
+      const [pair, ...attrs] = line.split(";");
+      const eq = pair.indexOf("=");
+      if (eq <= 0) continue;
+      const name = pair.slice(0, eq).trim();
+      const value = pair.slice(eq + 1).trim();
+      if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name)) continue;
+      let expires: number | null = null;
+      let secure = false;
+      for (const a of attrs) {
+        const [k, ...rest] = a.split("=");
+        const key = k.trim().toLowerCase();
+        const v = rest.join("=").trim();
+        if (key === "secure") secure = true;
+        else if (key === "max-age") {
+          const n = Number.parseInt(v, 10);
+          if (Number.isFinite(n)) expires = Date.now() + n * 1000;
+        } else if (key === "expires" && expires === null) {
+          const t = Date.parse(v);
+          if (Number.isFinite(t)) expires = t;
+        }
+      }
+      if (expires !== null && expires <= Date.now()) {
+        this.jar.delete(name);
+        continue;
+      }
+      if (!this.jar.has(name) && this.jar.size >= MAX_COOKIES) continue;
+      this.jar.set(name, { value, secure, expires });
+    }
+  }
+
+  /** The Cookie header for a request to `url`, or null when nothing may be sent there. */
+  header(url: URL, opts: SafetyOptions = {}): string | null {
+    if (!this.allowed(url, opts)) return null;
+    const now = Date.now();
+    const parts: string[] = [];
+    for (const [name, c] of this.jar) {
+      if (c.expires !== null && c.expires <= now) continue;
+      if (c.secure && url.protocol !== "https:") continue;
+      parts.push(`${name}=${c.value}`);
+    }
+    return parts.length ? parts.join("; ") : null;
+  }
+
+  get size(): number {
+    return this.jar.size;
+  }
+
+  names(): string[] {
+    return [...this.jar.keys()];
   }
 }

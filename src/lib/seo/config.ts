@@ -5,6 +5,8 @@
  * SEO_MAX_PAGES   pages per audit, default 40, never more than 150
  * SEO_STEP_SECONDS seconds of crawling per request, default 30 (2 to 30). Lower it only if the host's function
  *                 time limit is shorter than about 45 seconds.
+ * SEO_STOREFRONT_PASSWORD optional, server only: the Shopify storefront password, while the store isn't launched.
+ *                 Read per step by storefront.ts (never part of this config object, never stored or shown).
  * SEO_ALLOW_LOCAL test-only: "1" lets the audit and link checks reach 127.0.0.1/localhost (also over http)
  *                 so the end-to-end tests can use a mock site. Never set it in production.
  */
