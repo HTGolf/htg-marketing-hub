@@ -221,6 +221,24 @@ give it the `read_reports` and `read_orders` Admin API scopes and put its Admin 
 If you later add a scope, release a new version and approve the change on the store, or the token keeps the old
 scopes.
 
+#### Opening the hub inside the Shopify admin
+
+The hub can run inside the Shopify admin (as the app's page). Sign-in is still the hub's own email and password.
+To use it: set the app's **App URL** to the deployed hub address, keep it embedded, release, and open the app from
+the admin.
+
+- Framing: every response sends `Content-Security-Policy: frame-ancestors 'self' https://admin.shopify.com
+  https://<SHOPIFY_STORE_DOMAIN>`. No other site may frame the hub. `FRAME_ANCESTORS_EXTRA` (space-separated
+  origins) adds more, for example a staging admin; the end-to-end tests use it for their parent page.
+- Cookies: inside the admin the browser only sends cookies marked `SameSite=None; Secure; Partitioned` (stored
+  separately for admin.shopify.com, so being signed in there and in a normal tab are independent). The proxy
+  spots the frame (`Sec-Fetch-Dest: iframe`, or Shopify's `embedded`/`shop`/`host` params) and sets a small
+  `htg_embed` marker; while it is present the Supabase cookies get those attributes. Normal tabs keep `SameSite=Lax`.
+- After sign-in you land on the page you asked for, with Shopify's params kept.
+- API routes refuse POST/PATCH/PUT/DELETE whose `Origin` is another site (server actions already check this).
+- If a browser blocks even partitioned cookies in frames, the sign-in page says so and offers to open the hub in
+  its own tab.
+
 ### Meta Ads
 
 The app needs a token that can read the ad account's results (`ads_read`) and the ad account number. A system user
