@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS, AGENT_LIST, DATA_PROVIDERS, unavailableReason } from "./registry";
+import { isDue } from "./schedule";
+import { effectiveSettings } from "./store";
 import { REPORT_TOOL, agentToolDefinitions, buildAgentSystem, parseAgentCall, validateStoredAction } from "./tools";
 
 const ITEM = "8b5b2b8e-1d4f-4c3a-9e1a-2f0f8c5d7a11";
@@ -72,6 +74,13 @@ describe("registry", () => {
     const providers = { ...DATA_PROVIDERS, seo: { id: "seo", label: "Search Console", connected: (env?: Record<string, string | undefined>) => Boolean(env?.SEO_KEY) } };
     expect(unavailableReason(AGENTS.seo, providers, {})).toBe("Search Console isn't connected yet");
     expect(unavailableReason(AGENTS.seo, providers, { SEO_KEY: "x" })).toBeNull();
+  });
+
+  it("every agent starts with its schedule off; a suggestion is only a hint", () => {
+    for (const a of AGENT_LIST) expect(a.defaultSchedule).toEqual({ kind: "off" });
+    for (const a of AGENT_LIST) expect(effectiveSettings(a, null).schedule).toEqual({ kind: "off" });
+    expect(AGENTS.ads.suggestedSchedule).toEqual({ kind: "weekly", weekday: 1 });
+    expect(isDue({ ...effectiveSettings(AGENTS.ads, null), scheduleSetAt: null, lastScheduledAt: null, now: new Date("2026-11-30T15:00:00Z") })).toBe(false);
   });
 
   it("the SEO agent reads the audit and press coverage and proposes nothing", () => {

@@ -14,7 +14,7 @@ import { buildChangeSummary } from "@/lib/assistant/summary";
 import { MAX_RUN_TOKENS, MAX_STEPS } from "@/lib/agents/budget";
 import { scheduledRunsStatus } from "@/lib/agents/config";
 import { AGENTS, isAgentId, unavailableReason } from "@/lib/agents/registry";
-import { WEEKDAY_NAMES, nextRunDate } from "@/lib/agents/schedule";
+import { WEEKDAY_NAMES, describeSchedule, nextRunDate } from "@/lib/agents/schedule";
 import { AGENTS_SETUP_MESSAGE, AgentsMissingError, agentSpendThisMonth, itemTitles, lastScheduledRuns, listRuns, loadSettings } from "@/lib/agents/store";
 import { formatCost } from "@/lib/agents/view";
 import { formatBudget, formatLongDay } from "@/lib/format";
@@ -124,12 +124,17 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
                   <option value="daily">Every day</option>
                   <option value="weekly">Once a week</option>
                 </select>
+                {agent.suggestedSchedule && s.schedule.kind === "off" ? (
+                  <p className="hint" data-testid="agent-suggested-schedule">
+                    Suggested: {describeSchedule(agent.suggestedSchedule).toLowerCase()}. Off until you turn it on.
+                  </p>
+                ) : null}
               </div>
               <div>
                 <label htmlFor="weekday" className="label">
                   Day (weekly)
                 </label>
-                <select id="weekday" name="weekday" defaultValue={s.schedule.kind === "weekly" ? String(s.schedule.weekday) : "1"} className="field">
+                <select id="weekday" name="weekday" defaultValue={s.schedule.kind === "weekly" ? String(s.schedule.weekday) : String(agent.suggestedSchedule?.kind === "weekly" ? agent.suggestedSchedule.weekday : 1)} className="field">
                   {WEEKDAY_NAMES.map((d, i) => (
                     <option key={d} value={i}>
                       {d}

@@ -127,8 +127,13 @@ test("agents: list, nav, settings page", async () => {
   assert.equal(await page.getByTestId("agent-unavailable").count(), 0);
   assert.ok(await page.locator("#budget").isEnabled());
 
-  // Settings save to agent_settings; a weekly schedule names its day.
+  // Schedules start off: nothing runs on a schedule until someone turns one on; the suggestion is only a hint.
   await page.goto(`${BASE}/agents/ads`);
+  assert.equal(await page.locator("#schedule").inputValue(), "off");
+  assert.match(await page.getByTestId("agent-suggested-schedule").innerText(), /Suggested: mondays/i);
+  assert.match(await page.getByTestId("agent-next").innerText(), /on demand only/);
+
+  // Settings save to agent_settings; a weekly schedule names its day.
   await page.selectOption("#schedule", "weekly");
   await page.selectOption("#weekday", "3");
   await page.fill("#budget", "7.5");

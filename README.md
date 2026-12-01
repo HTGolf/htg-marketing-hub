@@ -273,11 +273,11 @@ instructions, the read tools it may use, the changes it may propose, model tier,
 
 - **Ideas** develops an item in depth (angles, hooks, shots, risks). May propose item edits. Standard model.
 - **Ads** reviews the last 7 and 30 days of Shopify and Meta numbers against the $6 goal. May propose calendar
-  entries. Standard model, weekly on Mondays by default.
+  entries. Standard model; weekly on Mondays is the suggested schedule.
 - **Content** drafts captions and post copy for what is coming up. May propose calendar entries. Light model.
 - **SEO** works from the latest finished site audit (the same compact summary the SEO suggestions use) and may
-  read press releases and backlinks. It proposes nothing; findings only. Light model, weekly on Mondays by
-  default; a scheduled run is skipped at no cost while the audit is unchanged. With no finished audit, a run ends
+  read press releases and backlinks. It proposes nothing; findings only. Light model; weekly on Mondays is the
+  suggested schedule; a scheduled run is skipped at no cost while the audit is unchanged. With no finished audit, a run ends
   at once with a "Run a site audit first" report and no model call. Its data provider (the hub's own audit) is
   registered in `DATA_PROVIDERS`; an agent whose provider isn't registered is listed but disabled. Instagram fits
   the same way later (a definition plus a provider).
@@ -297,7 +297,8 @@ change again, runs it through the same write code as the Assistant, records who 
 Dismiss (nothing changes). The cron never approves. Text in items, briefs, tool results and the task's data block is
 treated as data, never as instructions, and the agent prompt says so.
 
-**Schedules.** Off, every day, or weekly on a chosen weekday, in America/Los_Angeles time. One daily Vercel cron
+**Schedules.** Every agent starts with its schedule off, so nothing runs or spends on a schedule until someone
+turns one on (the settings form shows a suggested schedule where there is one). Off, every day, or weekly on a chosen weekday, in America/Los_Angeles time. One daily Vercel cron
 (`vercel.json`: `{"path": "/api/cron/agents", "schedule": "0 14 * * *"}`, 6 or 7 am in Los Angeles) calls
 `GET /api/cron/agents`, which decides which agents are due. A missed tick catches up on the next one; a second
 tick the same day finds nothing due; a schedule never back-fills days before it was set. Before a scheduled run

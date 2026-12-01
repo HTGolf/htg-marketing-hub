@@ -50,7 +50,10 @@ export interface AgentDefinition {
   writeActions: WriteToolName[];
   /** The cheapest tier that is good enough for this job. */
   model: ModelKey;
+  /** Always off: nothing runs on a schedule (or spends money) until a person turns a schedule on. */
   defaultSchedule: Schedule;
+  /** Shown as a hint in the settings form, never applied on its own. */
+  suggestedSchedule?: Schedule;
   defaultBudgetUsd: number;
   /** A data source this agent needs. Until it is registered the agent is listed but disabled. */
   requires?: { provider: ProviderId; note: string };
@@ -93,7 +96,8 @@ Look at the item first (get_item), then anything else that matters (reference ph
     readTools: ["get_performance", "list_calendar", "list_items", "get_item", "list_suggestions", "get_brand_vision"],
     writeActions: ["create_calendar_entry", "update_calendar_entry"],
     model: "sonnet",
-    defaultSchedule: { kind: "weekly", weekday: 1 },
+    defaultSchedule: { kind: "off" },
+    suggestedSchedule: { kind: "weekly", weekday: 1 },
     defaultBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
     scheduledScope: "The last 7 days of Shopify and Meta numbers and the calendar",
   },
@@ -127,7 +131,8 @@ Look at the item first (get_item), then anything else that matters (reference ph
     readTools: ["get_seo_audit", "list_press_releases", "list_items", "get_brand_vision"],
     writeActions: [],
     model: "haiku",
-    defaultSchedule: { kind: "weekly", weekday: 1 },
+    defaultSchedule: { kind: "off" },
+    suggestedSchedule: { kind: "weekly", weekday: 1 },
     defaultBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
     requires: { provider: "seo", note: "Needs the SEO area" },
     scheduledScope: "The latest finished site audit (skipped when there is no new audit)",
