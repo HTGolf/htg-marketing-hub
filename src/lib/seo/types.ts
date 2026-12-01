@@ -1,4 +1,5 @@
 /** Shapes shared by the audit engine, the store and the UI. */
+import type { StopCode } from "./storefront-messages";
 import type { RedirectHop } from "./url-safety";
 
 export type Severity = "critical" | "warning" | "info";
@@ -79,6 +80,8 @@ export interface SiteResult {
   httpsRedirect: ProbeResult;
   www: { status: "ok" | "inconsistent" | "skipped" | "unreachable"; alternate: string | null };
   llmsTxt: boolean;
+  /** "prelaunch" when the audit signed in past the storefront password. Missing on older runs. */
+  storefront?: "open" | "prelaunch";
 }
 
 export interface IssueItem {
@@ -96,6 +99,11 @@ export interface Issue {
   count: number;
   /** Points taken off the category score. */
   points: number;
+  /**
+   * Pre-launch runs only: caused by the storefront password (robots.txt blocking everything, the sitemap not
+   * being served, site-wide noindex). Shown as "Expected until launch" and takes no points.
+   */
+  expected?: boolean;
 }
 
 export interface CategoryScore {
@@ -109,6 +117,10 @@ export interface AuditSummary {
   categories: CategoryScore[];
   pagesChecked: number;
   counts: Record<Severity, number>;
+  /** The run signed in past the storefront password (the store isn't launched yet). */
+  prelaunch?: boolean;
+  /** Issues marked "Expected until launch" (not in counts, no points). */
+  expected?: number;
 }
 
 export interface LinkCheck {
@@ -130,6 +142,15 @@ export interface CrawlState {
   sitemapUrls: string[];
   robotsTxt: string | null;
   site: SiteResult | null;
+  /**
+   * The run signs in past the storefront password. Only this flag is saved: the password and the cookies are
+   * never stored; each step signs in again in memory.
+   */
+  prelaunch?: boolean;
+  /** Pre-launch with a robots.txt that blocks everything (the password's doing): crawl as if it allowed all. */
+  ignoreRobots?: boolean;
+  /** Set when the run must stop before auditing (password missing or rejected). Never saved. */
+  stop?: StopCode;
 }
 
 export interface AuditRow {

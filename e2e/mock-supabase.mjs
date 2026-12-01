@@ -28,6 +28,7 @@ const TABLES = [
   "agent_actions",
   "instagram_posts",
   "instagram_post_media",
+  "instagram_outbox",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -73,6 +74,7 @@ const CHECKS = {
     status: ["draft", "scheduled", "publishing", "published", "failed"],
   },
   instagram_post_media: { kind: ["image", "video"], source: ["upload", "item_photo"] },
+  instagram_outbox: { kind: ["dm", "comment_reply", "comment_hide", "comment_unhide"], status: ["sending", "sent", "failed"] },
   item_photos: {
     tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
     source: ["upload", "generated"],
@@ -125,6 +127,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     agent_actions: [],
     instagram_posts: [],
     instagram_post_media: [],
+    instagram_outbox: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -464,6 +467,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         final_key: null, ig_container_id: null, created_by: claims.sub, created_at: t, ...row,
       };
     }
+    if (table === "instagram_outbox") {
+      return {
+        id: crypto.randomUUID(), text: null, sent_by: claims.sub, sent_by_name: null, status: "sending", error: null, external_id: null,
+        created_at: t, updated_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -511,6 +520,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return 'insert or update on table "instagram_post_media" violates foreign key constraint "instagram_post_media_post_id_fkey"';
       }
       if (!row.source_path || !(row.width > 0) || !(row.height > 0)) return 'new row for relation "instagram_post_media" violates check constraint';
+    }
+    if (table === "instagram_outbox") {
+      if (!row.target_id || !row.idempotency_key) return 'null value in column "target_id" violates not-null constraint';
+      if (row.text != null && [...String(row.text)].length > 2200) return 'new row for relation "instagram_outbox" violates check constraint';
     }
     if (table === "agent_runs" && !row.task) return 'null value in column "task" violates not-null constraint';
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
@@ -619,6 +632,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
           continue;
         }
         if (existing) return pgError(res, 409, "23505", `duplicate key value violates unique constraint "${table}_pkey"`);
+        // Migration 0009: the idempotency key is unique.
+        if (table === "instagram_outbox" && rows.some((r) => r.idempotency_key === raw.idempotency_key)) {
+          return pgError(res, 409, "23505", 'duplicate key value violates unique constraint "instagram_outbox_idempotency_key_idx"');
+        }
         const row = defaults(table, raw, claims);
         const err = validate(table, row);
         if (err) return pgError(res, 400, "23514", err);
@@ -814,6 +831,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.agent_actions = [];
         db.instagram_posts = [];
         db.instagram_post_media = [];
+        db.instagram_outbox = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();

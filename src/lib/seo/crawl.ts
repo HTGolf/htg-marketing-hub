@@ -10,6 +10,7 @@ import { analyzePage } from "./checks";
 import type { SeoConfig } from "./config";
 import { buildIssues, scoreAudit } from "./issues";
 import { AI_CRAWLERS, blocksEverything, isAllowed, parseRobots, parseSitemap, type Robots } from "./robots";
+import { checkStorefrontAccess } from "./storefront";
 import type { AuditSummary, CrawlState, Issue, PageResult, SiteResult } from "./types";
 import {
   REQUEST_TIMEOUT_MS,
@@ -18,6 +19,7 @@ import {
   checkUrlShape,
   isLoopbackHost,
   safeFetch,
+  type CookieJar,
   type Lookup,
   type SafeFetchOptions,
 } from "./url-safety";
@@ -37,7 +39,12 @@ export interface StepDeps {
   now?: () => number;
   budgetMs?: number;
   timeoutMs?: number;
+  /** Overrides SEO_STOREFRONT_PASSWORD (tests). `null` means not set. */
+  password?: string | null;
 }
+
+/** StepDeps plus this step's storefront cookies (in memory only, gone when the step ends). */
+type RunDeps = StepDeps & { jar?: CookieJar };
 
 export function initialState(): CrawlState {
   return {
@@ -54,13 +61,14 @@ export function initialState(): CrawlState {
   };
 }
 
-function fetchOpts(cfg: Cfg, deps: StepDeps, extra: Partial<SafeFetchOptions> = {}): SafeFetchOptions {
+function fetchOpts(cfg: Cfg, deps: RunDeps, extra: Partial<SafeFetchOptions> = {}): SafeFetchOptions {
   return {
     allowLocal: cfg.allowLocal,
     sameOrigin: cfg.origin,
     fetchImpl: deps.fetchImpl,
     lookup: deps.lookup,
     timeoutMs: deps.timeoutMs ?? REQUEST_TIMEOUT_MS,
+    cookies: deps.jar,
     ...extra,
   };
 }
@@ -96,15 +104,19 @@ function robotsFrom(state: CrawlState): Robots {
 }
 
 function crawlable(state: CrawlState, url: string): boolean {
+  if (state.ignoreRobots) return true;
   return isAllowed(robotsFrom(state), USER_AGENT, new URL(url).pathname);
 }
 
-async function sitePhase(state: CrawlState, cfg: Cfg, deps: StepDeps): Promise<void> {
+async function sitePhase(state: CrawlState, cfg: Cfg, deps: RunDeps): Promise<void> {
   const origin = cfg.origin;
   const robotsRes = await safeFetch(`${origin}/robots.txt`, fetchOpts(cfg, deps, { accept: ["text/plain"] }));
   const robotsPresent = robotsRes.ok && robotsRes.status === 200 && robotsRes.body !== null;
   state.robotsTxt = robotsPresent ? robotsRes.body!.slice(0, 100_000) : null;
   const robots = robotsFrom(state);
+  // Behind the storefront password Shopify's robots.txt blocks everything. Signed in, crawl the real pages anyway
+  // (the finding is reported as expected until launch); a live store's robots.txt is always obeyed.
+  state.ignoreRobots = Boolean(state.prelaunch) && robotsPresent && blocksEverything(robots, USER_AGENT);
 
   // Sitemaps: whatever robots.txt lists on this origin, else /sitemap.xml. Indexes are followed one level.
   const listed = robots.sitemaps.filter((s) => {
@@ -195,6 +207,7 @@ async function sitePhase(state: CrawlState, cfg: Cfg, deps: StepDeps): Promise<v
     httpsRedirect,
     www,
     llmsTxt: llms.ok && llms.status === 200 && Boolean(llms.body?.trim()) && llms.contentType !== "text/html",
+    storefront: state.prelaunch ? "prelaunch" : "open",
   };
 
   // Seed the queue: home page first, then the sitemap, skipping what robots.txt asks crawlers to avoid.
@@ -213,7 +226,7 @@ async function sitePhase(state: CrawlState, cfg: Cfg, deps: StepDeps): Promise<v
   state.phase = "pages";
 }
 
-async function crawlOne(state: CrawlState, item: CrawlState["queue"][number], cfg: Cfg, deps: StepDeps) {
+async function crawlOne(state: CrawlState, item: CrawlState["queue"][number], cfg: Cfg, deps: RunDeps) {
   const r = await safeFetch(item.url, fetchOpts(cfg, deps, { accept: ["text/html", "application/xhtml+xml"] }));
   const fetched = r.ok
     ? { ...item, finalUrl: r.finalUrl, status: r.status, error: null, redirects: r.redirects, timeMs: r.timeMs, bytes: r.bytes, contentType: r.contentType, body: r.body }
@@ -258,7 +271,7 @@ function buildLinkQueue(state: CrawlState): string[] {
   return out;
 }
 
-async function checkLink(url: string, cfg: Cfg, deps: StepDeps) {
+async function checkLink(url: string, cfg: Cfg, deps: RunDeps) {
   let r = await safeFetch(url, fetchOpts(cfg, deps, { method: "HEAD" }));
   if (r.ok && (r.status === 405 || r.status === 501)) r = await safeFetch(url, fetchOpts(cfg, deps, { accept: [] }));
   if (r.ok) return { status: r.status, error: null };
@@ -266,7 +279,27 @@ async function checkLink(url: string, cfg: Cfg, deps: StepDeps) {
 }
 
 /** Runs work until the time budget is used or the crawl reaches "finalize". Mutates and returns the state. */
-export async function runStep(state: CrawlState, cfg: Cfg, deps: StepDeps = {}): Promise<CrawlState> {
+export async function runStep(state: CrawlState, cfg: Cfg, stepDeps: StepDeps = {}): Promise<CrawlState> {
+  const deps: RunDeps = { ...stepDeps };
+  // Storefront password: checked when the run starts, and signed in again at the start of every later step of a
+  // pre-launch run. The cookies stay in this step's memory; only `prelaunch` is saved with the state.
+  if (state.phase === "site" || state.prelaunch) {
+    const access = await checkStorefrontAccess(cfg, {
+      fetchImpl: deps.fetchImpl,
+      lookup: deps.lookup,
+      timeoutMs: deps.timeoutMs ?? REQUEST_TIMEOUT_MS,
+      password: deps.password,
+    });
+    if (access.kind === "stop") {
+      state.stop = access.code;
+      return state;
+    }
+    if (access.kind === "signed_in") {
+      deps.jar = access.jar;
+      state.prelaunch = true;
+    }
+    // "open" part way through a pre-launch run means the store just launched: carry on without cookies.
+  }
   const now = deps.now ?? Date.now;
   const deadline = now() + (deps.budgetMs ?? STEP_BUDGET_MS);
   // Only start a request if it can finish (time out) before the deadline. Every step does at least one
@@ -309,14 +342,18 @@ export async function runStep(state: CrawlState, cfg: Cfg, deps: StepDeps = {}):
 
 export function finalizeAudit(state: CrawlState): { issues: Issue[]; summary: AuditSummary; pages: PageResult[]; site: SiteResult } {
   if (!state.site) throw new Error("The audit has no site results.");
+  const prelaunch = Boolean(state.prelaunch);
   const issues = buildIssues({
+    prelaunch,
     site: state.site,
     pages: state.pages,
     linkResults: state.linkResults,
     linkSources: state.linkSources,
     sitemapUrls: state.sitemapUrls,
   });
-  return { issues, summary: scoreAudit(issues, state.pages.length), pages: state.pages, site: state.site };
+  const summary = scoreAudit(issues, state.pages.length);
+  if (prelaunch) summary.prelaunch = true;
+  return { issues, summary, pages: state.pages, site: state.site };
 }
 
 export function progressOf(state: CrawlState, cfg: Pick<Cfg, "maxPages">): { done: number; planned: number } {

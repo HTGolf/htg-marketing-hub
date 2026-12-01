@@ -595,10 +595,11 @@ test("calendar: month navigation is linkable", async () => {
   assert.equal(await page.getByTestId("month-title").innerText(), monthTitle(isoInDays(0)));
   await page.goto(`${BASE}/calendar?month=banana`);
   assert.equal(await page.getByTestId("month-title").innerText(), monthTitle(isoInDays(0)));
-  // Channel filter keeps the month.
-  await page.goto(`${BASE}/calendar?month=2026-12`);
+  // Channel filter keeps the month (one that isn't the current month, which the links leave out).
+  const other = isoInDays(0).slice(0, 7) === "2027-03" ? "2027-04" : "2027-03";
+  await page.goto(`${BASE}/calendar?month=${other}`);
   await Promise.all([
-    page.waitForURL(/month=2026-12&channel=Email/),
+    page.waitForURL(new RegExp(`month=${other}&channel=Email`)),
     page.getByRole("list", { name: "Filter by channel" }).getByRole("link", { name: "Email" }).click(),
   ]);
 });

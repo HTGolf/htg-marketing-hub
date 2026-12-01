@@ -184,6 +184,13 @@ test("seo: opening the page never audits; Run audit polls to completion with a s
   assert.ok(!reqs.some((r) => r.path.startsWith("/cart")), "robots.txt Disallow respected");
   assert.ok(reqs.every((r) => /SiteAudit/.test(r.ua)), "generic user agent");
   assert.ok(!reqs.some((r) => r.path.includes("?")), "no query-string URLs crawled");
+  // No password page: exactly as before. SEO_STOREFRONT_PASSWORD is set on this server but never used.
+  assert.ok(!reqs.some((r) => r.method === "POST" || r.path.startsWith("/password")), "no storefront sign-in");
+  assert.ok(reqs.every((r) => r.cookie === null), "no cookies sent");
+  assert.equal(run.summary.prelaunch, undefined, "not marked pre-launch");
+  assert.equal(run.site.storefront, "open");
+  assert.ok(!run.issues.some((i) => i.expected), "nothing marked expected until launch");
+  assert.equal(await page.getByTestId("prelaunch-label").count(), 0);
 
   // The UI shows the issues with their copy.
   assert.ok((await page.getByTestId("issue").count()) >= 10);

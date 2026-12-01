@@ -21,6 +21,8 @@ export const SLOW_MS = 1500;
 export const HEAVY_BYTES = 600 * 1024;
 
 export interface IssueInput {
+  /** The run signed in past the storefront password: password-caused findings are expected until launch. */
+  prelaunch?: boolean;
   site: SiteResult;
   pages: PageResult[];
   linkResults: Record<string, LinkCheck>;
@@ -53,7 +55,10 @@ export function buildIssues(input: IssueInput): Issue[] {
     seenFinal.add(key);
     return true;
   });
-  const indexable = good.filter((p) => !p.noindex);
+  // Behind the password, noindex on every page is the password's doing (expected until launch), so the content
+  // checks still judge those pages as if they were indexable. Noindex on only some pages is the store's own choice.
+  const sitewideNoindex = Boolean(input.prelaunch) && good.length > 0 && good.every((p) => p.noindex);
+  const indexable = sitewideNoindex ? good : good.filter((p) => !p.noindex);
   const checked = Math.max(1, pages.length);
   const issues: Issue[] = [];
 
@@ -197,8 +202,40 @@ export function buildIssues(input: IssueInput): Issue[] {
   add("ai_nosnippet", pageItems(indexable.filter((p) => p.nosnippet)));
   if (!site.llmsTxt) add("llms_txt_missing", [{ url: `${site.origin}/llms.txt` }]);
 
+  if (input.prelaunch) {
+    for (const issue of issues) {
+      if (expectedUntilLaunch(issue.code, site, sitewideNoindex)) {
+        issue.expected = true;
+        issue.points = 0;
+      }
+    }
+  }
+
   const order: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
-  return issues.sort((a, b) => order[a.severity] - order[b.severity] || b.points - a.points || a.code.localeCompare(b.code));
+  return issues.sort(
+    (a, b) => Number(Boolean(a.expected)) - Number(Boolean(b.expected)) || order[a.severity] - order[b.severity] || b.points - a.points || a.code.localeCompare(b.code),
+  );
+}
+
+/**
+ * Findings that are only true because the storefront password is on: robots.txt blocking everything (and so every
+ * AI crawler), robots.txt or the sitemap not being served, and noindex on every page. Everything else (titles,
+ * descriptions, headings, alt text, structured data, links, speed) is scored as usual.
+ */
+export function expectedUntilLaunch(code: string, site: SiteResult, sitewideNoindex: boolean): boolean {
+  switch (code) {
+    case "robots_blocks_all":
+    case "robots_missing":
+    case "sitemap_missing":
+      return true;
+    case "ai_crawlers_blocked":
+      return site.robots.blocksAll;
+    case "home_noindex":
+    case "noindex":
+      return sitewideNoindex;
+    default:
+      return false;
+  }
 }
 
 function sameDoc(a: string, b: string) {
@@ -239,6 +276,10 @@ export function scoreAudit(issues: Issue[], pagesChecked: number): AuditSummary 
   const totalWeight = categories.reduce((s, c) => s + c.weight, 0);
   const score = Math.round(categories.reduce((s, c) => s + c.score * c.weight, 0) / totalWeight);
   const counts: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
-  for (const i of issues) counts[i.severity] += 1;
-  return { score, categories, pagesChecked, counts };
+  let expected = 0;
+  for (const i of issues) {
+    if (i.expected) expected += 1;
+    else counts[i.severity] += 1;
+  }
+  return { score, categories, pagesChecked, counts, ...(expected ? { expected } : {}) };
 }

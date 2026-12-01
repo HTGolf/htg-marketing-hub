@@ -5,6 +5,7 @@
  */
 import { META_API_VERSION } from "@/lib/metrics/meta-parse";
 import {
+  type GraphArea,
   instagramErrorMessage,
   parseContainerStatus,
   parseQuota,
@@ -37,7 +38,8 @@ export interface GraphClient {
   post<T>(path: string, params: Record<string, string>): Promise<T>;
 }
 
-export function graphClient(config: InstagramConfig): GraphClient {
+/** `area` picks the permission wording of errors (publishing, messages or comments). */
+export function graphClient(config: InstagramConfig, area: GraphArea = "publish"): GraphClient {
   async function call<T>(method: "GET" | "POST", path: string, params: Record<string, string>): Promise<T> {
     const url = new URL(`${config.baseUrl}/${META_API_VERSION}/${path}`);
     let init: RequestInit = { method, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) };
@@ -59,8 +61,8 @@ export function graphClient(config: InstagramConfig): GraphClient {
     const body = (await res.json().catch(() => null)) as (T & { error?: GraphErrorBody }) | null;
     if (!res.ok || !body || body.error) {
       const err = body?.error;
-      console.error(`[instagram] graph error: ${method} status=${res.status} code=${err?.code ?? "none"} subcode=${err?.error_subcode ?? "none"}`);
-      throw new InstagramApiError(instagramErrorMessage(res.status, err), res.status, err?.code ?? null, err?.error_subcode ?? null);
+      console.error(`[instagram] graph error: ${area} ${method} status=${res.status} code=${err?.code ?? "none"} subcode=${err?.error_subcode ?? "none"}`);
+      throw new InstagramApiError(instagramErrorMessage(res.status, err, area), res.status, err?.code ?? null, err?.error_subcode ?? null);
     }
     return body;
   }

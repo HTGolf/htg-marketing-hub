@@ -28,6 +28,18 @@ function shortUrl(url: string, origin: string) {
   return url.startsWith(origin) ? url.slice(origin.length) || "/" : url;
 }
 
+/** "Pre-launch: audited behind the storefront password", on a run and its results. */
+export function PrelaunchLabel({ className = "" }: { className?: string }) {
+  return (
+    <p className={`flex flex-wrap items-center gap-2 text-[0.8125rem] text-fg-2 ${className}`} data-testid="prelaunch-label">
+      <span className="chip" data-tone="brand">
+        Pre-launch
+      </span>
+      <span>Audited behind the storefront password</span>
+    </p>
+  );
+}
+
 export function ScoreCard({ audit }: { audit: FullAudit }) {
   const summary = audit.summary!;
   const tone = scoreTone(audit.score);
@@ -44,6 +56,7 @@ export function ScoreCard({ audit }: { audit: FullAudit }) {
         <p className="mt-3 text-[0.8125rem] text-muted">
           {summary.pagesChecked} pages checked · {formatTimestamp(audit.finished_at ?? audit.started_at)}
         </p>
+        {summary.prelaunch ? <PrelaunchLabel className="mt-3" /> : null}
         <div className="mt-4 flex flex-wrap gap-1.5">
           <span className="chip" data-tone="bad">
             {summary.counts.critical} critical
@@ -54,6 +67,11 @@ export function ScoreCard({ audit }: { audit: FullAudit }) {
           <span className="chip" data-tone="neutral">
             {summary.counts.info} info
           </span>
+          {summary.expected ? (
+            <span className="chip" data-tone="neutral" data-testid="expected-count">
+              {summary.expected} expected until launch
+            </span>
+          ) : null}
         </div>
       </div>
       <div>
@@ -82,6 +100,9 @@ export function ScoreCard({ audit }: { audit: FullAudit }) {
             for info. Page issues take 40% of those points when one page is affected, rising to all of them when every page is.
             Site-wide issues always take the full amount. The overall score is the weighted average of the five categories.
             Optional checks like llms.txt take nothing off.
+            {summary.prelaunch
+              ? " This run was audited behind the storefront password: findings the password causes (robots.txt blocking everything, no sitemap, noindex on every page) are shown as expected until launch and take nothing off."
+              : ""}
           </p>
         </details>
       </div>
@@ -110,17 +131,27 @@ function Check({ ok, label, detail, testId }: { ok: boolean | null; label: strin
 
 export function SiteChecks({ audit }: { audit: FullAudit }) {
   const s = audit.site;
+  const pre = Boolean(audit.summary?.prelaunch);
+  const robotsBad = !s.robots.present || s.robots.blocksAll;
+  const until = " (expected until launch: the store is password protected)";
   return (
     <ul className="well divide-y divide-line" data-testid="site-checks">
       <Check
-        ok={s.robots.present && !s.robots.blocksAll}
+        ok={pre && robotsBad ? null : s.robots.present && !s.robots.blocksAll}
         label="robots.txt"
-        detail={!s.robots.present ? "Not found" : s.robots.blocksAll ? "Blocks search engines from the whole site" : "Found and lets search engines in"}
+        detail={
+          (!s.robots.present ? "Not found" : s.robots.blocksAll ? "Blocks search engines from the whole site" : "Found and lets search engines in") +
+          (pre && robotsBad ? until : "")
+        }
       />
       <Check
-        ok={s.sitemap.present}
+        ok={pre && !s.sitemap.present ? null : s.sitemap.present}
         label="Sitemap"
-        detail={s.sitemap.present ? `${s.sitemap.urls} addresses${s.sitemap.isIndex ? ` across ${s.sitemap.children} sitemap${s.sitemap.children === 1 ? "" : "s"}` : ""}` : "Not found"}
+        detail={
+          s.sitemap.present
+            ? `${s.sitemap.urls} addresses${s.sitemap.isIndex ? ` across ${s.sitemap.children} sitemap${s.sitemap.children === 1 ? "" : "s"}` : ""}`
+            : `Not found${pre ? until : ""}`
+        }
       />
       <Check
         ok={s.httpsRedirect === "skipped" ? null : s.httpsRedirect === "ok"}
@@ -232,7 +263,14 @@ export function History({ runs }: { runs: AuditListRow[] }) {
             <tbody>
               {runs.map((r) => (
                 <tr key={r.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-2.5 text-fg-2 sm:px-5">{formatTimestamp(r.started_at)}</td>
+                  <td className="px-4 py-2.5 text-fg-2 sm:px-5">
+                    {formatTimestamp(r.started_at)}
+                    {r.summary?.prelaunch ? (
+                      <span className="chip ml-2" data-tone="brand" data-testid="history-prelaunch" title="Audited behind the storefront password">
+                        Pre-launch
+                      </span>
+                    ) : null}
+                  </td>
                   <td className={`px-4 py-2.5 font-semibold tabular-nums ${toneText[scoreTone(r.score)]}`}>
                     {r.status === "done" ? r.score : r.status === "running" ? <span className="font-normal text-muted">Running</span> : <span className="font-normal text-muted">Stopped</span>}
                   </td>
@@ -265,6 +303,11 @@ function IssueRow({ issue, origin }: { issue: Issue; origin: string }) {
         <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 sm:px-5 [&::-webkit-details-marker]:hidden">
           <SeverityChip severity={issue.severity} />
           <span className="min-w-0 flex-1 text-[0.9375rem] text-fg">{issue.title}</span>
+          {issue.expected ? (
+            <span className="chip" data-tone="neutral" data-testid="expected-chip">
+              Expected until launch
+            </span>
+          ) : null}
           <span className="hidden text-[0.75rem] text-muted sm:inline">{CATEGORY_LABELS[issue.category]}</span>
           <span className="pill tabular-nums" title="Pages or addresses affected">
             {issue.count}
@@ -281,7 +324,11 @@ function IssueRow({ issue, origin }: { issue: Issue; origin: string }) {
               <p className="text-fg-2">{rule?.fix}</p>
             </div>
             <p className="text-[0.75rem] text-muted">
-              {issue.points ? `Takes ${issue.points} points off ${CATEGORY_LABELS[issue.category]}.` : "Informational: doesn't change the score."}
+              {issue.expected
+                ? "Expected until launch: the storefront password causes this, so it doesn't count against the score. Check it again after launch."
+                : issue.points
+                  ? `Takes ${issue.points} points off ${CATEGORY_LABELS[issue.category]}.`
+                  : "Informational: doesn't change the score."}
             </p>
           </div>
           <div className="min-w-0">
@@ -306,6 +353,8 @@ function IssueRow({ issue, origin }: { issue: Issue; origin: string }) {
 
 export function IssueList({ audit, category }: { audit: FullAudit; category: Category | null }) {
   const issues = category ? audit.issues.filter((i) => i.category === category) : audit.issues;
+  const scored = issues.filter((i) => !i.expected);
+  const expected = issues.filter((i) => i.expected);
   return (
     <section aria-labelledby="issues-title" className="mt-10">
       <SectionHeading
@@ -331,15 +380,29 @@ export function IssueList({ audit, category }: { audit: FullAudit; category: Cat
           );
         })}
       </nav>
-      {issues.length ? (
+      {scored.length ? (
         <ul className="space-y-2" data-testid="issue-list">
-          {issues.map((i) => (
+          {scored.map((i) => (
             <IssueRow key={i.code} issue={i} origin={audit.site.origin} />
           ))}
         </ul>
       ) : (
         <p className="card px-5 py-6 text-[0.875rem] text-muted">No issues here. Nice work.</p>
       )}
+      {expected.length ? (
+        <div className="mt-6" data-testid="expected-issues">
+          <p className="panel-title">Expected until launch</p>
+          <p className="mb-3 mt-1 max-w-2xl text-[0.8125rem] text-muted">
+            The store is still behind its storefront password, which hides it from search engines on purpose. These go away when you
+            launch and don&apos;t count against the score. Run the audit again after launch to confirm.
+          </p>
+          <ul className="space-y-2">
+            {expected.map((i) => (
+              <IssueRow key={i.code} issue={i} origin={audit.site.origin} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

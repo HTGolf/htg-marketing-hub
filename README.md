@@ -32,7 +32,7 @@ Environment variables (never commit real values):
 | `SHOPIFY_STORE_DOMAIN` | Optional. The store's `.myshopify.com` address, e.g. `htgolf.myshopify.com` |
 | `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` | Optional. From the Shopify Dev Dashboard app, see below |
 | `SHOPIFY_ADMIN_TOKEN` | Optional, instead of the client ID and secret: an Admin API token from an older custom app made in the store admin |
-| `META_ACCESS_TOKEN` | Optional. A Meta system user token with `ads_read`, see below |
+| `META_ACCESS_TOKEN` | Optional. A Meta system user token with `ads_read`, see below (Instagram posts and the inbox use it too) |
 | `META_AD_ACCOUNT_ID` | Optional. The ad account number (with or without `act_`) |
 | `META_PAGE_ID`, `META_IG_USER_ID` | Optional. Pin the Facebook Page or the Instagram business account posts go to, when the token can see more than one. See [Instagram](#instagram) |
 | `INSTAGRAM_CHECK_EVERY_MINUTES` | Optional. Set it only when an outside scheduler calls `/api/cron/instagram` that often; the composer then promises "within N minutes" instead of the next daily check |
@@ -45,6 +45,7 @@ Environment variables (never commit real values):
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 | `SEO_SITE_URL` | Optional. The store's public https address for the SEO site audit, e.g. `https://www.harrytaylorgolf.com`. See [SEO](#seo) |
 | `SEO_MAX_PAGES` | Optional. Pages per audit, default 40, never more than 150 |
+| `SEO_STOREFRONT_PASSWORD` | Optional, server only. The Shopify storefront password, so the audit can sign in before launch. See [Before launch](#before-launch-storefront-password) |
 | `SEO_STEP_SECONDS` | Optional. Seconds of crawling per audit request, default 30 (2 to 30). Lower it only if your host's function time limit is under about 45 seconds |
 | `GSC_SITE_URL`, `GSC_CLIENT_EMAIL`, `GSC_PRIVATE_KEY` | Reserved for a future Google Search Console connection. Not used yet |
 
@@ -187,7 +188,8 @@ and link check runs only when someone presses its button, and the saved result i
 **Setup:** run `supabase/migrations/0006_seo.sql` in the Supabase SQL editor (safe to run again). It adds `seo_audits`,
 `seo_questions`, `seo_question_results`, `seo_press_releases` and `seo_backlinks`, with the same access as the other
 team tables (signed-in users read and write, anon nothing). Until it is run the SEO pages say they are not set up yet.
-Then add `SEO_SITE_URL` in Vercel (https only, the live store domain, not the `.myshopify.com` address) and redeploy.
+Then add `SEO_SITE_URL` in Vercel (https only, the live store domain, not the `.myshopify.com` address; before the domain is connected, the
+`.myshopify.com` address works too) and redeploy.
 
 ### Site audit (no AI, no cost)
 
@@ -214,6 +216,31 @@ matters" and "how to fix" (`src/lib/seo/rules.ts`). The last 20 runs are kept, w
 with the previous run (fixed, new, still open) and a CSV export per run. Below the score, **How to improve** (the saved AI
 suggestions panel, scope `seo`) suggests what to fix first from the latest audit's scores and top issues; it is
 written only when someone presses Get suggestions.
+
+### Before launch (storefront password)
+
+While the Shopify store is behind its storefront password, every page shows the password page, so an audit would
+only check that. Add `SEO_STOREFRONT_PASSWORD` in Vercel (server only; the password visitors type, from Shopify's
+Online Store, Preferences, not an admin password) and redeploy. Each audit then first loads the home page: if it is the
+password page, the server signs in the way a visitor does (posts the password form to `/password` on the store's own
+address, keeps the cookies the store sets for that run, checks the home page is no longer the password page) and
+audits the real pages.
+
+- Password page and no `SEO_STOREFRONT_PASSWORD`: the run stops straight away and the page says to add it, instead of
+  auditing the password page.
+- Password set but refused: the run stops with "The storefront password was not accepted".
+- Signed in: the run and its results are labelled **Pre-launch: audited behind the storefront password**. Findings the
+  password itself causes (robots.txt blocking everything and so every AI crawler, robots.txt or the sitemap not being
+  served, noindex on every page) are listed under **Expected until launch** and take no points. Everything else
+  (titles, descriptions, headings, alt text, structured data, links, speed) is scored as usual. While robots.txt
+  blocks everything on a pre-launch run, the crawl ignores it (a launched store's robots.txt is always obeyed).
+- No password page: nothing changes (the variable is ignored). Remove it after launch.
+
+The password and the cookies are only ever sent to the exact origin of `SEO_SITE_URL` over https, are never sent to
+a redirect target (the reply to the sign-in is not followed, and the crawl refuses redirects off the site as always),
+and are never logged, saved or shown. Runs are split into steps, so each step signs in again in memory; only the
+"pre-launch" flag is saved with the run (in its summary, so no migration is needed). The suggestions and the assistant
+are told when the latest audit is pre-launch.
 
 Safety: the audit only fetches https addresses on the configured site's own origin, follows redirects one hop at a
 time and refuses any that leave it, refuses IP addresses and hosts that resolve to private, loopback or link-local
@@ -422,8 +449,62 @@ write, anon nothing), and the private `instagram-media` bucket (15 MB, JPG/PNG/W
 it is run, the Instagram pages say they aren't set up yet and the calendar works as before. `sharp` is a direct
 dependency (it renders the JPEGs).
 
-Not built yet: a DM and comments inbox, first comments, alt text, user tags, reels, and an AI "Suggest caption" (it
+Not built yet: first comments, alt text, user tags, reels, and an AI "Suggest caption" (it
 would need its own saved-suggestions scope).
+
+## Instagram inbox
+
+`/instagram/inbox` (the Inbox tab next to Posts) is where the team reads and answers Instagram direct messages and
+comments. Three people can share it; every reply says who sent it.
+
+**Messages.** The 20 most recent conversations, newest first, each with its last message and a chip for the reply
+window. Open one to read its last 20 messages (Meta only returns details for the 20 most recent) and reply. Messages
+that are only an attachment, sticker or story reply show as "Sent an attachment… open Instagram to see it".
+
+**The 24-hour window.** Instagram only lets a business reply through the API within 24 hours of the customer's last
+message. The thread says until when you can reply; outside the window the box is off and says why ("reply from the
+Instagram app, or wait until they write again"). The server checks the window again against Meta just before sending.
+Meta's Human Agent tag (replies up to 7 days) needs App Review and business verification for the Meta app, so the hub
+does not use it.
+
+**Comments.** The 10 most recent posts with up to 50 newest comments each and their replies. Reply publicly (a reply
+to a reply goes under the top-level comment, as Instagram does it), or Hide / Show a comment. Hidden comments can't
+be replied to, and the account's own comments can't be hidden. Nothing is deleted from the hub.
+
+**Sending is always a person's click.** Send message, Post reply, Hide and Show run only from a signed-in person's
+click; no cron, agent or page load does any of them. Each click carries an idempotency key made in the browser and
+recorded in `instagram_outbox` before Meta is called, with a unique index, so a double click or a retried request
+can't send twice. The table records the kind, target id, text, who (`sent_by`, `sent_by_name`), status (`sending`,
+`sent`, `failed`), Meta's error and the id Meta returned. Customers' messages and comments are **not** stored: they
+are read live from Meta.
+
+**Draft a reply.** A button in each reply box asks the AI (the cheapest model, like the other helpers) for a reply in
+the brand voice (the Brand Personality, Creative Tone, Calls to Action and Do Not sections of the brand vision). It
+runs only on that click, goes through the spend cap and is logged in `ai_usage` as `ig_reply_draft`. The customer's
+words are passed as JSON data in a marked block and the model is told to ignore instructions inside them; it is told
+not to invent prices, discounts, stock or dates. The draft only fills the reply box: a person edits it and presses
+Send. Drafting is off outside the 24-hour window.
+
+**Loading and Refresh.** Nothing is read until someone opens the inbox. What is read is kept in the server's memory
+for 60 seconds (`INBOX_CACHE_SECONDS`), so moving between threads doesn't call Meta each time; "Last refreshed" says
+when it was read and Refresh reads again. It is per server instance and never written anywhere.
+
+**Connecting.** The same `META_ACCESS_TOKEN` (the system user token). Messaging uses the Page access token Meta
+returns for the linked Page from `GET /me/accounts?fields=access_token` (kept in server memory for 10 minutes, never
+sent to the browser); comments use the system user token. The token needs `instagram_basic`,
+`instagram_manage_messages`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement` and
+`pages_manage_metadata`, with the Page assigned to the system user (including its messaging task). The Instagram
+account must allow API access to its messages: in the Instagram app, Settings > Messages and story replies > Message
+controls > Connected tools > Allow access to messages. When something is missing the inbox says so in plain words
+(the error mapping is in `src/lib/instagram/graph-parse.ts`). Meta also notes that conversations in the Requests
+folder that have been inactive for 30 days are not returned, and that replying through the API moves a request to the
+General folder.
+
+**Setup:** run `supabase/migrations/0009_instagram_inbox.sql` in the Supabase SQL editor (safe to run again). It adds
+`instagram_outbox` with the same access as the other team tables (signed-in users read and write, anon nothing).
+Until it is run the inbox still reads messages and comments, but sending is off and the page says so.
+
+No webhooks yet: new messages appear when someone opens the inbox or presses Refresh.
 
 ## Spend cap
 
@@ -605,6 +686,16 @@ item's reference, scheduling in Los Angeles time with the "next daily check" not
 unscheduling, and the cron (secret, two parallel ticks publish once, credited to the approver, a failure recorded and
 never retried), plus the not-connected and rejected-token states. `e2e/mock-meta.mjs` imitates the publishing
 endpoints. Screenshots at device scale 2 are in `instagram/` at 1440 and 390 px.
+
+`e2e/instagram-inbox.test.mjs` covers the inbox: signed-out requests refused, the conversation list read with the Page
+access token and cached (a reload doesn't call Meta, Refresh does), a thread with a drafted reply (only on the click;
+the cheapest model; the customer's words arrive as data next to a prompt-injection line; logged in `ai_usage`; nothing
+sent), editing and sending once (a double click and a retried key send one message, recorded in `instagram_outbox`
+with who sent it), the 1,000-byte limit, a thread outside the 24-hour window (box off with the reason; the server
+refuses to send or draft), comments (a drafted public reply, hide and show, hidden comments refused), the spend cap,
+and the plain reasons when the account turned off message access, the token is missing or migration 0009 hasn't run.
+`e2e/mock-meta.mjs` imitates the conversations, send, media, comments, replies and hide endpoints. Screenshots are in
+`inbox/`.
 
 `e2e/agents.test.mjs` covers agents: the not-set-up state, the list, saving
 settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,

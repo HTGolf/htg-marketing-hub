@@ -7,6 +7,7 @@ import { isMissingTableError } from "@/lib/calendar";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import type { SeoConfig } from "./config";
 import { finalizeAudit, initialState, progressOf, runStep, type StepDeps } from "./crawl";
+import { STOP_MESSAGES } from "./storefront-messages";
 import type { AuditPhase, AuditRow, AuditSummary, CrawlState, Issue, PageResult, SiteResult } from "./types";
 
 export const SEO_SETUP_MESSAGE = "The SEO area isn't set up yet. Run migration 0006 in Supabase.";
@@ -172,6 +173,10 @@ export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, 
   } catch (e) {
     console.error("[seo] audit step failed", e instanceof Error ? e.name : typeof e);
     return save({ status: "failed", state: null, error: "The audit stopped because of an unexpected error. Run it again." });
+  }
+  if (state.stop) {
+    // Password missing or not accepted: stop with a plain message instead of auditing the password page.
+    return save({ status: "failed", state: null, error: STOP_MESSAGES[state.stop] });
   }
   const progress = progressOf(state, cfg);
 

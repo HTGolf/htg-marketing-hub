@@ -1,3 +1,4 @@
+import { InstagramTabs } from "@/components/instagram/instagram-tabs";
 import { NewPostButton } from "@/components/instagram/new-post-button";
 import { PostList } from "@/components/instagram/post-list";
 import { toConnectionView } from "@/components/instagram/shared";
@@ -39,6 +40,9 @@ export default async function InstagramPage() {
         description="Compose feed photos and carousels, see exactly how they will look in the feed and on the profile grid, then schedule them or publish now."
         actions={data.ok ? <NewPostButton /> : null}
       />
+      <div className="-mb-1">
+        <InstagramTabs current="/instagram" />
+      </div>
 
       <div className="space-y-3">
         {connection.connected ? (

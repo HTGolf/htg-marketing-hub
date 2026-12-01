@@ -219,3 +219,26 @@ describe("crawler steps", () => {
     expect(summary.pagesChecked).toBe(4);
   });
 });
+
+describe("pre-launch scoring", () => {
+  it("only noindex on every page counts as the password's doing; partial noindex is scored", () => {
+    const pages = [page("/"), page("/products/a", { noindex: true })];
+    const blocked = site({ robots: { ...site().robots, blocksAll: true } });
+    const issues = buildIssues({ prelaunch: true, site: blocked, pages, linkResults: {}, linkSources: {}, sitemapUrls: [] });
+    expect(issues.find((i) => i.code === "noindex")!.expected).toBeUndefined();
+    expect(issues.find((i) => i.code === "robots_blocks_all")!).toMatchObject({ expected: true, points: 0 });
+    const all = buildIssues({ prelaunch: true, site: blocked, pages: pages.map((p) => ({ ...p, noindex: true })), linkResults: {}, linkSources: {}, sitemapUrls: [] });
+    expect(all.find((i) => i.code === "noindex")!.expected).toBe(true);
+    expect(all.find((i) => i.code === "home_noindex")!.expected).toBe(true);
+    // Not pre-launch: the same findings are scored as always.
+    const live = buildIssues({ site: blocked, pages, linkResults: {}, linkSources: {}, sitemapUrls: [] });
+    expect(live.some((i) => i.expected)).toBe(false);
+    expect(live.find((i) => i.code === "robots_blocks_all")!.points).toBeGreaterThan(0);
+    const scored = scoreAudit(all, 2);
+    expect(scored.counts.critical).toBe(0);
+    expect(scored.expected).toBe(all.filter((i) => i.expected).length);
+    // The comparison with the previous run leaves expected findings out.
+    expect(diffAudits([], all).added.map((e) => e.code)).not.toContain("robots_blocks_all");
+    expect(issuesToCsv(all)).toMatch(/Expected until launch \(the store is password protected; not scored\)/);
+  });
+});

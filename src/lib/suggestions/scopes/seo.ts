@@ -5,6 +5,8 @@ import { CATEGORY_LABELS, type AuditSummary, type Issue, type SiteResult } from 
 import type { ScopeInput, SuggestionScope } from "../scope";
 
 export const SEO_SCOPE_KEY = "latest";
+export const PRELAUNCH_NOTE =
+  "The store is not launched yet: this audit signed in past the Shopify storefront password. Findings caused only by the password (robots.txt blocking everything, no sitemap, noindex) are listed under expected_until_launch, are not scored and go away at launch.";
 const TOP_ISSUES = 15;
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 } as const;
 
@@ -20,7 +22,9 @@ export interface SeoAuditForInput {
 
 /** Pure: the audit as a compact summary. Only the audit date and its findings, so a new run changes the hash. */
 export function seoInput(audit: SeoAuditForInput): ScopeInput {
-  const issues = [...audit.issues].sort(
+  const prelaunch = Boolean(audit.summary?.prelaunch);
+  const expected = audit.issues.filter((i) => i.expected);
+  const issues = audit.issues.filter((i) => !i.expected).sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.points - a.points || b.count - a.count,
   );
   return {
@@ -45,6 +49,13 @@ export function seoInput(audit: SeoAuditForInput): ScopeInput {
         how_to_fix: ruleFor(i.code)?.fix ?? null,
       })),
       issues_total: issues.length,
+      // Only on pre-launch runs, so the summary (and its hash) of every other run is unchanged.
+      ...(prelaunch
+        ? {
+            pre_launch: PRELAUNCH_NOTE,
+            expected_until_launch: expected.map((i) => i.title),
+          }
+        : {}),
     },
   };
 }
@@ -52,7 +63,7 @@ export function seoInput(audit: SeoAuditForInput): ScopeInput {
 export const seoScope: SuggestionScope = {
   about: "the online store's search visibility, from the latest site audit",
   guidance:
-    "Suggest which audit findings to fix first for the most search benefit: critical issues and those affecting many pages before small ones, and quick wins in the Shopify theme or product content. Cite the issue, its page count and the category score it pulls down. Do not suggest anything the audit did not find.",
+    "Suggest which audit findings to fix first for the most search benefit: critical issues and those affecting many pages before small ones, and quick wins in the Shopify theme or product content. Cite the issue, its page count and the category score it pulls down. Do not suggest anything the audit did not find. If the summary has pre_launch, the store is still behind its storefront password: do not suggest fixing anything under expected_until_launch (it clears at launch); focus on what will matter on launch day, and you may suggest re-running the audit right after launch.",
   normalizeKey(key) {
     return key === SEO_SCOPE_KEY ? key : null;
   },

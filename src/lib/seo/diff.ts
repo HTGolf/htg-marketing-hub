@@ -23,7 +23,8 @@ export interface AuditDiff {
 export function diffAudits(previous: Issue[], current: Issue[]): AuditDiff {
   const pairs = (list: Issue[]) => {
     const m = new Map<string, { issue: Issue; urls: Set<string> }>();
-    for (const i of list) m.set(i.code, { issue: i, urls: new Set(i.items.map((x) => x.url)) });
+    // "Expected until launch" findings (pre-launch runs) aren't problems to fix, so they are neither new nor fixed.
+    for (const i of list) if (!i.expected) m.set(i.code, { issue: i, urls: new Set(i.items.map((x) => x.url)) });
     return m;
   };
   const before = pairs(previous);
@@ -56,12 +57,16 @@ export function csvCell(v: string | number | null | undefined): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** Detail prefix for issues of a pre-launch run that the storefront password causes. */
+export const EXPECTED_NOTE = "Expected until launch (the store is password protected; not scored).";
+
 export function issuesToCsv(issues: Issue[]): string {
   const rows: (string | number)[][] = [["Severity", "Category", "Issue", "Address", "Detail", "Why it matters", "How to fix"]];
   for (const i of issues) {
     const rule = ruleFor(i.code);
     for (const item of i.items) {
-      rows.push([i.severity, CATEGORY_LABELS[i.category], i.title, item.url, item.note ?? "", rule?.why ?? "", rule?.fix ?? ""]);
+      const note = i.expected ? `${EXPECTED_NOTE}${item.note ? ` ${item.note}` : ""}` : (item.note ?? "");
+      rows.push([i.severity, CATEGORY_LABELS[i.category], i.title, item.url, note, rule?.why ?? "", rule?.fix ?? ""]);
     }
   }
   return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";

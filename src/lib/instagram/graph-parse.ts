@@ -39,10 +39,70 @@ export interface GraphErrorBody {
   type?: string;
 }
 
-/** A Graph API error as a sentence for the team. `step` names what was being done. */
-export function instagramErrorMessage(status: number | undefined, error?: GraphErrorBody | null): string {
+/**
+ * What the call was for, so a permission error names the right permissions: publishing posts, reading and
+ * sending messages (Page access token), or reading and moderating comments.
+ */
+export type GraphArea = "publish" | "messages" | "comments";
+
+/** Where the team turns on API access to the account's messages (Meta's Instagram Messaging get-started guide). */
+export const ALLOW_MESSAGES_STEPS =
+  "In the Instagram app on the business account: Settings > Messages and story replies > Message controls > Connected tools > Allow access to messages.";
+
+const PERMISSION_MESSAGE: Record<GraphArea, string> = {
+  publish:
+    "The Meta token isn't allowed to publish to Instagram. It needs instagram_basic, instagram_content_publish and pages_read_engagement, with the Page and Instagram account assigned to it.",
+  messages: `The Meta token isn't allowed to read or send Instagram messages. It needs instagram_manage_messages, instagram_basic and pages_manage_metadata, with the Page assigned to the system user for messaging, and the account must allow API access to its messages. ${ALLOW_MESSAGES_STEPS}`,
+  comments:
+    "The Meta token isn't allowed to read or moderate Instagram comments. It needs instagram_manage_comments, instagram_basic and pages_read_engagement, with the Page and Instagram account assigned to it.",
+};
+
+/**
+ * Messaging and comment subcodes, from Meta's Messenger Platform common error codes (they cover the Instagram
+ * Messaging API). Checked before the publishing ones.
+ */
+function inboxSubcodeMessage(sub: number | undefined): string | null {
+  switch (sub) {
+    case 2534022:
+    case 2018278:
+    case 2018065:
+      return "This conversation is outside Instagram's 24-hour reply window: the customer hasn't written in the last 24 hours. Reply from the Instagram app, or wait until they write again.";
+    case 2534041:
+      return `The Instagram account has turned off API access to its messages. ${ALLOW_MESSAGES_STEPS}`;
+    case 2534077:
+    case 2534013:
+      return "Meta can't confirm the link between the Facebook Page and the Instagram account. Re-link them in Meta Business Suite.";
+    case 2534014:
+    case 2018001:
+      return "Instagram couldn't find that person. They may have deleted their account or blocked the business.";
+    case 2018108:
+    case 1545041:
+      return "This person can't receive messages from the business right now.";
+    case 1893063:
+      return "Instagram has temporarily restricted the account from sending messages. Check the account in the Instagram app.";
+    case 2534029:
+      return "Meta has blocked the business from sending messages through the API because of a policy issue. Check Meta Business Suite.";
+    case 2534037:
+    case 2018300:
+      return "Another app controls this conversation right now, so the hub can't reply. Reply from the Instagram app.";
+    case 2534040:
+      return "Meta is rate limiting requests. Try again in a few minutes.";
+    case 9000001:
+      return "That message was deleted.";
+  }
+  return null;
+}
+
+/** A Graph API error as a sentence for the team. `area` says what was being done (it decides the permission text). */
+export function instagramErrorMessage(status: number | undefined, error?: GraphErrorBody | null, area: GraphArea = "publish"): string {
   const code = error?.code;
   const sub = error?.error_subcode;
+  const inbox = inboxSubcodeMessage(sub);
+  if (inbox) return inbox;
+  if (code === 551) return "This person isn't receiving messages from the business right now.";
+  if (code === 3 && area === "messages") {
+    return `The Meta app can't use Instagram messaging yet. Add Instagram messaging to the app in the Meta developer dashboard, and make sure the account allows it. ${ALLOW_MESSAGES_STEPS}`;
+  }
   switch (sub) {
     case 2207042:
       return "Instagram's daily publishing limit has been reached. Try again tomorrow.";
@@ -78,14 +138,13 @@ export function instagramErrorMessage(status: number | undefined, error?: GraphE
       return "Instagram had a problem creating the post. Try again.";
   }
   if (code === 190) return "Meta rejected the access token. It may have expired: create a new one and update META_ACCESS_TOKEN.";
-  if (code === 10 || code === 200 || (code !== undefined && code > 200 && code < 300)) {
-    return "The Meta token isn't allowed to publish to Instagram. It needs instagram_basic, instagram_content_publish and pages_read_engagement, with the Page and Instagram account assigned to it.";
-  }
-  if (code === 9) return "Instagram's daily publishing limit has been reached. Try again tomorrow.";
+  if (code === 10 || code === 200 || (code !== undefined && code > 200 && code < 300)) return PERMISSION_MESSAGE[area];
+  if (code === 9 && area === "publish") return "Instagram's daily publishing limit has been reached. Try again tomorrow.";
   if (code === 4 || code === 17 || code === 32 || code === 613 || code === 80002 || status === 429) {
     return "Meta is rate limiting requests. Try again in a few minutes.";
   }
   if (code === 25) return "The Instagram account is restricted. Open the Instagram app to see what it needs.";
+  if (code === 100 && area !== "publish") return "Instagram couldn't find that conversation, post or comment, or the token can't see it. Refresh and try again.";
   if (code === 100) return "Meta didn't recognise the request. Check META_IG_USER_ID and META_PAGE_ID if they are set.";
   if (status && status >= 500) return "Instagram didn't respond properly. Try again in a minute.";
   return `Instagram returned an error${status ? ` (${status})` : ""}.`;
