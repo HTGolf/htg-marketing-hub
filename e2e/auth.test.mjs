@@ -138,7 +138,8 @@ test("auth: a token refreshed on the way to /login is kept, so a later reload st
 });
 
 test("auth: an expired access token with parallel requests (page and prefetches) stays signed in", async () => {
-  await authCfg({ ...DEFAULTS, accessTtl: 2, reuseWindowMs: 3000 });
+  // 2s tokens are always inside the 90s refresh margin, so Server Components refresh too (see the outage test).
+  await authCfg({ ...DEFAULTS, accessTtl: 2, reuseWindowMs: 120_000 });
   const { context, page } = await newPage();
   await signIn(page);
   await authCfg({ accessTtl: 3600 });
@@ -147,7 +148,6 @@ test("auth: an expired access token with parallel requests (page and prefetches)
     ["/", "/items", "/calendar", "/brand"].map((p) => page.request.get(`${BASE}${p}`, { headers: { RSC: "1", "Next-Router-Prefetch": "1" } }).then((r) => r.status())),
   );
   assert.ok(results.every((s) => s === 200), `parallel requests all served: ${results}`);
-  await sleep(4000);
   await page.reload();
   await onHome(page);
   const jar = (await context.cookies()).filter((c) => c.name.startsWith("sb-"));
@@ -168,7 +168,10 @@ test("auth: a sign-in service outage during refresh keeps the session instead of
   assert.equal(ok.status(), 200);
   await page.getByRole("heading", { name: "Items", exact: true }).waitFor();
   // Access token expired and Supabase down: a "reconnecting" page, never /login.
-  await authCfg({ failRefresh: 0, accessTtl: 2 });
+  // A 2s token is inside auth-js's 90s refresh margin even when brand new, so Server Components refresh it again
+  // and cannot save the result (production tokens last an hour, so after the proxy's refresh they never do).
+  // A long reuse window keeps those test-only rotations harmless.
+  await authCfg({ failRefresh: 0, accessTtl: 2, reuseWindowMs: 120_000 });
   await page.goto(`${BASE}/`);
   await authCfg({ accessTtl: 3600, failRefresh: 1000 });
   await sleep(3000);
@@ -177,8 +180,13 @@ test("auth: a sign-in service outage during refresh keeps the session instead of
   assert.equal(new URL(page.url()).pathname, "/items", "not sent to /login");
   assert.match(await page.locator("body").innerText(), /still signed in/);
   assert.ok((await context.cookies()).some((c) => c.name.startsWith("sb-") && c.value), "session cookie kept");
+  // Stop the page's self-retry and let refreshes still retrying on the server run out (auth-js retries for up to
+  // 30s): one that succeeded after the browser had gone would rotate the token without the browser seeing it.
+  await page.goto("about:blank");
+  await sleep(32_000);
   await authCfg({ failRefresh: 0 });
-  await page.goto(`${BASE}/items`);
+  const back = await page.goto(`${BASE}/items`);
+  assert.equal(back.status(), 200, `signed in again once Supabase is back (${page.url()})`);
   await page.getByRole("heading", { name: "Items", exact: true }).waitFor();
   await context.close();
   await authCfg(DEFAULTS);
