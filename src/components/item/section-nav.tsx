@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 
 export const SECTION_LINKS = [
+  { id: "improve", label: "How to improve" },
   { id: "references", label: "References" },
   { id: "concept", label: "Concept" },
   { id: "locations", label: "Locations" },
   { id: "shot-list", label: "Shot list" },
   { id: "brand-check", label: "Brand check" },
-  { id: "improve", label: "How to improve" },
 ] as const;
 
 /** Sticky in-page navigation; highlights the section currently in view. */

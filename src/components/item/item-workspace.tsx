@@ -722,10 +722,30 @@ export function ItemWorkspace({
 
       <SectionNav title={item.title} flagged={item.brand_check?.verdict === "flag"} />
 
+      {/* ------------------------------------------------------------ Saved AI suggestions */}
+      <Section
+        id="improve"
+        index="01"
+        kicker="Advice"
+        title="How to improve"
+      >
+        <SuggestionsPanel
+          scope="item"
+          scopeKey={item.id}
+          initial={suggestions}
+          aiConfigured={aiConfigured}
+          aiNotConnectedMessage={aiNotConnectedMessage}
+          intro="Ideas to sharpen this piece and get it live, from what is written on this page only."
+          busyText="Reading the brief and plan and writing suggestions…"
+          recheck={item.updated_at}
+          heading={false}
+        />
+      </Section>
+
       {/* ------------------------------------------------------------ References */}
       <Section
         id="references"
-        index="01"
+        index="02"
         kicker="Direction"
         title="References"
         meta="Example photos for the look you want. The Creative Director sees up to six when it plans."
@@ -739,7 +759,7 @@ export function ItemWorkspace({
       </Section>
 
       {/* ------------------------------------------------------------ Concept */}
-      <Section id="concept" index="02" kicker="Creative" title="Concept" actions={sectionActions("concept")}>
+      <Section id="concept" index="03" kicker="Creative" title="Concept" actions={sectionActions("concept")}>
         {sectionError("concept")}
         {busy?.includes("concept") ? (
           <Progress message={PROGRESS.concept} detail={detailText} />
@@ -755,7 +775,7 @@ export function ItemWorkspace({
       {/* ------------------------------------------------------------ Locations */}
       <Section
         id="locations"
-        index="03"
+        index="04"
         kicker="Scouting"
         title="Locations"
         meta={item.locations?.length ? `${item.locations.length} options` : undefined}
@@ -776,7 +796,7 @@ export function ItemWorkspace({
       {/* ------------------------------------------------------------ Shot list */}
       <Section
         id="shot-list"
-        index="04"
+        index="05"
         kicker="Production"
         title="Shot list"
         meta={item.shot_list?.length ? `${totals.count} shots · ${formatMinutes(totals.total)}` : undefined}
@@ -797,7 +817,7 @@ export function ItemWorkspace({
       {/* ------------------------------------------------------------ Brand check (last, matching the section nav) */}
       <Section
         id="brand-check"
-        index="05"
+        index="06"
         kicker="Review"
         title="Brand check"
         meta="The Brand Guardian reviews the plan against the brand vision after every generation."
@@ -828,26 +848,6 @@ export function ItemWorkspace({
             No check yet. It runs automatically after each generation.
           </p>
         )}
-      </Section>
-
-      {/* ------------------------------------------------------------ Saved AI suggestions */}
-      <Section
-        id="improve"
-        index="06"
-        kicker="Advice"
-        title="How to improve"
-      >
-        <SuggestionsPanel
-          scope="item"
-          scopeKey={item.id}
-          initial={suggestions}
-          aiConfigured={aiConfigured}
-          aiNotConnectedMessage={aiNotConnectedMessage}
-          intro="Ideas to sharpen this piece and get it live, from what is written on this page only."
-          busyText="Reading the brief and plan and writing suggestions…"
-          recheck={item.updated_at}
-          heading={false}
-        />
       </Section>
 
       <IntakeDialog
