@@ -21,9 +21,9 @@ export async function proxy(request: NextRequest) {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === "/login";
-  // The agents cron has no session: it checks its own bearer secret (and must not be redirected, which a cron
+  // The crons have no session: each checks its own bearer secret (and must not be redirected, which a cron
   // treats as final).
-  const isCron = pathname === "/api/cron/agents";
+  const isCron = pathname === "/api/cron/agents" || pathname === "/api/cron/instagram";
   const isPublic = isLogin || pathname === "/auth/confirm" || isCron;
   const csp = frameAncestors(process.env.SHOPIFY_STORE_DOMAIN, process.env.FRAME_ANCESTORS_EXTRA);
 
