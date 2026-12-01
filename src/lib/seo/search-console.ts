@@ -4,7 +4,8 @@
  *
  * Per load: sites.get confirms the property is visible to the service account (on a 403, sites.list tells "not
  * added as a user" apart from "wrong property name"), then three Search Analytics queries run side by side:
- * daily totals for both periods, the top 25 queries and the top 25 pages. Caching lives in
+ * daily totals for both periods, the top queries, the top pages, and query and page pairs (for the keyword
+ * opportunities). Caching lives in
  * search-console-load.ts; this file takes an injected fetch so it is unit tested without Google.
  */
 import { GSC_ENV, dropToken, getAccessToken, readGscConfig, type AuthDeps, type FetchLike, type GscConfig } from "./gsc-auth";
@@ -22,17 +23,22 @@ import {
 } from "./gsc-errors";
 import {
   GSC_API_BASE,
+  GSC_DETAIL_ROWS,
+  GSC_TOP_ROWS,
   buildDays,
   dailyRequest,
   parseRows,
   parseSiteEntry,
+  pairRequest,
   parseSiteList,
   searchAnalyticsUrl,
   sitesGetUrl,
   sitesListUrl,
+  toPairRows,
   toTopRows,
   topRequest,
   type GscDay,
+  type GscPairRow,
   type GscRange,
   type GscTopRow,
 } from "./gsc-data";
@@ -53,14 +59,28 @@ export interface GscData {
   range: GscRange;
   current: GscDay[];
   previous: GscDay[];
+  /** The top GSC_TOP_ROWS queries and pages, as the tables show them. */
   queries: GscTopRow[];
   pages: GscTopRow[];
+  /** Further down the lists (up to GSC_DETAIL_ROWS) and query/page pairs: input for the opportunity rules. */
+  detail: { queries: GscTopRow[]; pages: GscTopRow[]; pairs: GscPairRow[] };
   /** False when Google has no rows at all for either period (expected before launch). */
   hasData: boolean;
 }
 
 export interface GscDeps extends AuthDeps {
   apiBase?: string;
+}
+
+/**
+ * GSC_API_BASE_URL is for the end-to-end tests only (like SHOPIFY_API_BASE_URL): it points the token request and
+ * the API at a local mock (`<base>/token` and `<base>/webmasters/v3`). Never set it in Vercel; unset, the real
+ * Google endpoints are used.
+ */
+export function gscEndpoints(env: Record<string, string | undefined> = process.env): { apiBase?: string; tokenUrl?: string } {
+  const base = env.GSC_API_BASE_URL?.trim().replace(/\/+$/, "");
+  if (!base) return {};
+  return { apiBase: `${base}/webmasters/v3`, tokenUrl: `${base}/token` };
 }
 
 interface CallResult {
@@ -150,10 +170,11 @@ async function query(cfg: GscConfig, body: object, deps: GscDeps) {
 
 export async function fetchSearchConsole(cfg: GscConfig, range: GscRange, deps: GscDeps = {}): Promise<GscData> {
   const site = await checkProperty(cfg, deps);
-  const [daily, queries, pages] = await Promise.all([
+  const [daily, queries, pages, pairs] = await Promise.all([
     query(cfg, dailyRequest(range), deps),
-    query(cfg, topRequest(range, "query"), deps),
-    query(cfg, topRequest(range, "page"), deps),
+    query(cfg, topRequest(range, "query", GSC_DETAIL_ROWS), deps),
+    query(cfg, topRequest(range, "page", GSC_DETAIL_ROWS), deps),
+    query(cfg, pairRequest(range), deps),
   ]);
   const { current, previous } = buildDays(range, daily);
   const hasData = daily.length > 0 || queries.length > 0 || pages.length > 0;
@@ -163,8 +184,9 @@ export async function fetchSearchConsole(cfg: GscConfig, range: GscRange, deps: 
     range,
     current,
     previous,
-    queries: toTopRows(queries),
-    pages: toTopRows(pages),
+    queries: toTopRows(queries, GSC_TOP_ROWS),
+    pages: toTopRows(pages, GSC_TOP_ROWS),
+    detail: { queries: toTopRows(queries, GSC_DETAIL_ROWS), pages: toTopRows(pages, GSC_DETAIL_ROWS), pairs: toPairRows(pairs) },
     hasData,
   };
 }

@@ -5,6 +5,7 @@ import {
   formatPosition,
   gscRangeHref,
   gscToday,
+  pairRequest,
   parseGscRange,
   parseRows,
   parseSiteEntry,
@@ -16,6 +17,7 @@ import {
   sitesGetUrl,
   sitesListUrl,
   summarizeDays,
+  toPairRows,
   toTopRows,
   topRequest,
 } from "./gsc-data";
@@ -68,6 +70,17 @@ describe("requests", () => {
     expect(dailyRequest(r)).toEqual({ startDate: "2026-10-04", endDate: "2026-11-28", dimensions: ["date"], type: "web", rowLimit: 1000 });
     expect(topRequest(r, "query")).toEqual({ startDate: "2026-11-01", endDate: "2026-11-28", dimensions: ["query"], type: "web", rowLimit: 25 });
     expect(topRequest(r, "page").dimensions).toEqual(["page"]);
+    expect(pairRequest(r)).toEqual({ startDate: "2026-11-01", endDate: "2026-11-28", dimensions: ["query", "page"], type: "web", rowLimit: 1000 });
+  });
+
+  it("reads query and page pairs, dropping rows without both keys", () => {
+    const rows = parseRows({
+      rows: [
+        { keys: ["golf wedges", "https://x.com/collections/wedges"], clicks: 3, impressions: 90, ctr: 0.033, position: 8 },
+        { keys: ["only a query"], clicks: 1, impressions: 5, ctr: 0.2, position: 3 },
+      ],
+    });
+    expect(toPairRows(rows)).toEqual([{ query: "golf wedges", page: "https://x.com/collections/wedges", clicks: 3, impressions: 90, ctr: 0.033, position: 8 }]);
   });
 });
 

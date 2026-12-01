@@ -16,6 +16,13 @@ export const GSC_TIME_ZONE = "America/Los_Angeles";
 /** Finalised numbers lag by a couple of days, so ranges end three days ago. */
 export const GSC_LAG_DAYS = 3;
 export const GSC_TOP_ROWS = 25;
+/**
+ * Rows read for the opportunity rules (keyword opportunities). The top tables still show GSC_TOP_ROWS; the rules
+ * look further down the list, where "close to the top" queries usually are. Well under Google's 25,000 row limit.
+ */
+export const GSC_DETAIL_ROWS = 250;
+/** Query and page pairs (which page Google shows for which query), for mapping a query to the page to improve. */
+export const GSC_PAIR_ROWS = 1000;
 
 export type GscRangeKey = "7d" | "28d" | "90d";
 export const GSC_RANGE_KEYS: GscRangeKey[] = ["7d", "28d", "90d"];
@@ -93,6 +100,14 @@ export function dailyRequest(range: GscRange): SearchAnalyticsBody {
 /** Top queries or pages in the current period. Google sorts by clicks, highest first. */
 export function topRequest(range: GscRange, dimension: "query" | "page", limit = GSC_TOP_ROWS): SearchAnalyticsBody {
   return { startDate: range.start, endDate: range.end, dimensions: [dimension], type: "web", rowLimit: limit };
+}
+
+/**
+ * Query and page together (one row per pair) in the current period. Google allows grouping by several dimensions
+ * at once; rows come sorted by clicks, highest first.
+ */
+export function pairRequest(range: GscRange, limit = GSC_PAIR_ROWS): SearchAnalyticsBody {
+  return { startDate: range.start, endDate: range.end, dimensions: ["query", "page"], type: "web", rowLimit: limit };
 }
 
 export interface GscRow {
@@ -182,6 +197,23 @@ export function toTopRows(rows: GscRow[], limit = GSC_TOP_ROWS): GscTopRow[] {
     .filter((r) => r.keys[0])
     .slice(0, limit)
     .map((r) => ({ key: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+}
+
+export interface GscPairRow {
+  query: string;
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+/** Rows of a pairRequest; rows without both keys are dropped. */
+export function toPairRows(rows: GscRow[], limit = GSC_PAIR_ROWS): GscPairRow[] {
+  return rows
+    .filter((r) => r.keys[0] && r.keys[1])
+    .slice(0, limit)
+    .map((r) => ({ query: r.keys[0], page: r.keys[1], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 
 export interface PositionChange {

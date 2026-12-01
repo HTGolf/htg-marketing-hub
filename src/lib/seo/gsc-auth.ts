@@ -201,14 +201,16 @@ export interface AuthDeps {
   fetch?: FetchLike;
   /** Milliseconds since the epoch. */
   now?: () => number;
+  /** The token endpoint; Google's unless the end-to-end tests point it at their mock. */
+  tokenUrl?: string;
 }
 
-async function requestToken(cfg: GscConfig, fetchFn: FetchLike, nowMs: number): Promise<CachedToken> {
+async function requestToken(cfg: GscConfig, fetchFn: FetchLike, nowMs: number, tokenUrl: string): Promise<CachedToken> {
   const ctx = { siteUrl: cfg.siteUrl, clientEmail: cfg.clientEmail };
   const assertion = buildJwt(cfg.clientEmail, cfg.privateKey, Math.floor(nowMs / 1000));
   let res: Response;
   try {
-    res = await fetchFn(GOOGLE_TOKEN_URL, {
+    res = await fetchFn(tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: tokenRequestBody(assertion),
@@ -240,7 +242,7 @@ export async function getAccessToken(cfg: GscConfig, deps: AuthDeps = {}): Promi
   if (hit && hit.expiresAt - now() > TOKEN_MARGIN_MS) return hit.token;
   let p = pending.get(key);
   if (!p) {
-    p = requestToken(cfg, deps.fetch ?? fetch, now()).finally(() => pending.delete(key));
+    p = requestToken(cfg, deps.fetch ?? fetch, now(), deps.tokenUrl ?? GOOGLE_TOKEN_URL).finally(() => pending.delete(key));
     pending.set(key, p);
   }
   const fresh = await p;
