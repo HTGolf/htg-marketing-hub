@@ -29,6 +29,9 @@ const TABLES = [
   "instagram_posts",
   "instagram_post_media",
   "instagram_outbox",
+  "seo_fix_changes",
+  "seo_fix_ticks",
+  "seo_fix_drafts",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -75,6 +78,13 @@ const CHECKS = {
   },
   instagram_post_media: { kind: ["image", "video"], source: ["upload", "item_photo"] },
   instagram_outbox: { kind: ["dm", "comment_reply", "comment_hide", "comment_unhide"], status: ["sending", "sent", "failed"] },
+  seo_fix_changes: {
+    action: ["apply", "undo"],
+    resource_type: ["product", "collection", "page", "article"],
+    field: ["seo_title", "seo_description", "image_alt"],
+    status: ["applying", "applied", "failed"],
+  },
+  seo_fix_drafts: { field: ["seo_title", "seo_description", "image_alt"], resource_type: ["product", "collection", "page", "article"] },
   item_photos: {
     tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
     source: ["upload", "generated"],
@@ -128,6 +138,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     instagram_posts: [],
     instagram_post_media: [],
     instagram_outbox: [],
+    seo_fix_changes: [],
+    seo_fix_ticks: [],
+    seo_fix_drafts: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -473,6 +486,15 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         created_at: t, updated_at: t, ...row,
       };
     }
+    if (table === "seo_fix_changes") {
+      return {
+        id: crypto.randomUUID(), action: "apply", undo_of: null, resource_title: null, image_id: null, old_value: "", new_value: "",
+        status: "applying", error: null, applied_by: claims.sub, applied_by_name: null, undone_at: null, undone_by_name: null,
+        created_at: t, updated_at: t, ...row,
+      };
+    }
+    if (table === "seo_fix_ticks") return { id: crypto.randomUUID(), ticked_by: claims.sub, ticked_by_name: null, ticked_at: t, ...row };
+    if (table === "seo_fix_drafts") return { id: crypto.randomUUID(), usage_id: null, created_by: claims.sub, created_by_name: null, created_at: t, ...row };
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -525,6 +547,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (!row.target_id || !row.idempotency_key) return 'null value in column "target_id" violates not-null constraint';
       if (row.text != null && [...String(row.text)].length > 2200) return 'new row for relation "instagram_outbox" violates check constraint';
     }
+    if (table === "seo_fix_changes" && (!row.idempotency_key || !row.site_url || !row.page_url || !row.resource_id)) {
+      return 'null value in column "idempotency_key" violates not-null constraint';
+    }
+    if (table === "seo_fix_drafts" && (!row.draft || !row.source_hash)) return 'null value in column "draft" violates not-null constraint';
     if (table === "agent_runs" && !row.task) return 'null value in column "task" violates not-null constraint';
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
     if (table === "seo_audits" && !row.site_url) return 'null value in column "site_url" violates not-null constraint';
@@ -635,6 +661,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         // Migration 0009: the idempotency key is unique.
         if (table === "instagram_outbox" && rows.some((r) => r.idempotency_key === raw.idempotency_key)) {
           return pgError(res, 409, "23505", 'duplicate key value violates unique constraint "instagram_outbox_idempotency_key_idx"');
+        }
+        // Migration 0010: unique keys of the SEO fix tables.
+        const unique = { seo_fix_changes: ["idempotency_key"], seo_fix_ticks: ["site_url", "issue_code", "page_url"], seo_fix_drafts: ["resource_id", "field"] }[table];
+        if (unique && rows.some((r) => unique.every((c) => String(r[c]) === String(raw[c])))) {
+          return pgError(res, 409, "23505", `duplicate key value violates unique constraint "${table}_unique_idx"`);
         }
         const row = defaults(table, raw, claims);
         const err = validate(table, row);
@@ -832,6 +863,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.instagram_posts = [];
         db.instagram_post_media = [];
         db.instagram_outbox = [];
+        db.seo_fix_changes = [];
+        db.seo_fix_ticks = [];
+        db.seo_fix_drafts = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();

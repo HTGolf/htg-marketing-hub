@@ -181,6 +181,8 @@ export function FixPanel({
       await fetchTarget(true);
       return;
     }
+    // A second click of the same Approve while the first is still running: the first one's answer updates the panel.
+    if (a.body.code === "duplicate" && a.status === 409 && !/failed/.test(errorOf(a, ""))) return;
     if (a.body.code === "stale") {
       setNotice({ tone: "warn", text: errorOf(a, "This changed in Shopify. The panel has been reloaded.") });
       await fetchTarget(true);

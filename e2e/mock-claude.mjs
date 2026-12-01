@@ -406,6 +406,23 @@ export function start({ port = 0 } = {}) {
         const who = /"(?:customer_username|username)":"([^"]+)"/.exec(text)?.[1] ?? "there";
         out = { reply: /comment/i.test(text.split("\n")[0]) ? `Thanks @${who}! Great question, we'll share more soon.` : `Hi @${who}, thanks for the details! Our junior sets do come in left-handed. We'll check the right length for 4'5" and get back to you today.` };
         usage = { input_tokens: 900, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      } else if ("proposed" in props) {
+        // SEO fix drafts: what is asked is on the first line; the page name comes from the store data block.
+        const text = userTextOf(body);
+        const first = text.split("\n")[0];
+        const name = /"name":"([^"]+)"/.exec(text)?.[1] ?? "This page";
+        if (/alt text/i.test(first)) {
+          const nums = [...text.matchAll(/\{"image":(\d+),"file"/g)].map((m) => Number(m[1]));
+          out = { proposed: "", image_alts: nums.map((n) => ({ image: n, alt: `${name}, close-up of the club head (photo ${n})` })) };
+        } else if (/meta description/i.test(first)) {
+          out = {
+            proposed: `"${name} from Harry Taylor Golf, designed by a PGA professional for spin, control and confidence around the green. Find your fit today."`,
+            image_alts: [],
+          };
+        } else {
+          out = { proposed: `${name}: Fitted for Your Game | Harry Taylor Golf`, image_alts: [] };
+        }
+        usage = { input_tokens: 700, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("headline" in props) {
         out = pressDraft(body);
         usage = { input_tokens: 2400, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };

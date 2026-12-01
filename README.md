@@ -247,6 +247,40 @@ time and refuses any that leave it, refuses IP addresses and hosts that resolve 
 addresses, reads at most 2 MB of a response and only parses HTML (scripts never run). Known limit: the DNS check and
 the request are separate lookups, so a host that changes its DNS answer in between is not caught.
 
+### Fix list and Fix in Shopify
+
+Under the site checks, **Fix list** turns the latest finished audit into one row per problem and page, most
+important first (priority, page, problem, how to fix). **Download fix list** gives it as a printable page (light,
+with a print stylesheet: use the browser's Print, Save as PDF) or as a CSV spreadsheet. Findings the storefront
+password causes are listed apart under **Expected until launch: no action needed**.
+
+- **Tick off** a row when it is done. Ticks are saved per site, by issue and page, for the whole team. The next audit
+  marks each ticked row confirmed fixed (the issue is gone from that page) or still present.
+- **Fix** appears only on rows Shopify can change from here: the SEO title, meta description and image alt text of
+  products, collections, pages and blog articles. Audited addresses are matched to Shopify by handle
+  (`/products/<handle>`, `/collections/<handle>`, `/pages/<handle>`, `/blogs/<blog>/<handle>`); the home page,
+  search, policies, listings and theme pages have no Fix button and stay on the checklist with their instructions.
+  The panel reads the live value from Shopify when it opens and shows it beside an editable proposal with length
+  guidance (titles about 50 to 60 characters, descriptions about 120 to 160).
+- **Nothing changes until a signed-in person presses Approve.** If the live value changed in Shopify after the panel
+  opened, the change is refused and the panel reloads. Each Approve carries a one-time key, so a double click or a
+  retry changes the store once. Every change is recorded in `seo_fix_changes` (who, when, the Shopify id, field, old
+  and new value, applied or failed with Shopify's reason) and shown under **Changes made from the hub**. **Undo** asks first,
+  only restores the old value when the live value is still the one the hub wrote, and is recorded too.
+- **Draft with AI** writes a proposal with AI, only when pressed: the lightest model, under the spend cap, logged in
+  `ai_usage` as `seo_fix_draft`. The store's own text is passed as data, never as instructions. Drafts are saved
+  (`seo_fix_drafts`) and reused until the page's content changes; **Draft again** asks for a new one. **Draft all (N)**
+  drafts up to 10 visible rows without a saved draft, after a confirmation that says how many. There is no bulk
+  approve: every change is approved one at a time.
+
+Writes happen only from the Approve and Undo route handlers, never on page load, from the cron or from the agents.
+Opening `/seo` reads which scopes the Shopify app has (cached for a minute) and nothing else from the store.
+
+**Setup:** run `supabase/migrations/0010_seo_fixes.sql` (safe to run again). Until it is run, the fix list and its
+downloads still work, and ticking, Fix and Draft say to run it. The Shopify app also needs write scopes (see
+[Shopify](#shopify)); without them the section names the exact scopes to add and shows no Fix buttons, and the server
+refuses to write.
+
 ### Search and AI
 
 **Google results** shows "not connected": real query data needs Google Search Console, which is not connected yet
@@ -565,6 +599,12 @@ give it the `read_reports` and `read_orders` Admin API scopes and put its Admin 
 If you later add a scope, release a new version and approve the change on the store, or the token keeps the old
 scopes.
 
+**Fix in Shopify (SEO)** needs these write scopes as well: `write_products` (product and collection SEO, collection
+images), `write_content` (page and blog article SEO and article images; `write_online_store_pages` also works) and
+`write_files` (product image alt text; `write_themes` also works). Add them on the app's **Versions** page under
+**Scopes**, click **Release**, then approve the new version on the store. Until then the SEO page lists exactly which
+of them are missing.
+
 #### Opening the hub inside the Shopify admin
 
 The hub can run inside the Shopify admin (as the app's page). Sign-in is still the hub's own email and password.
@@ -696,6 +736,17 @@ refuses to send or draft), comments (a drafted public reply, hide and show, hidd
 and the plain reasons when the account turned off message access, the token is missing or migration 0009 hasn't run.
 `e2e/mock-meta.mjs` imitates the conversations, send, media, comments, replies and hide endpoints. Screenshots are in
 `inbox/`.
+
+`e2e/seo-fix.test.mjs` covers the SEO fix list against a pre-launch audit: rows most important first, Fix only on
+rows that map to Shopify, expected items apart, and opening the page writing and drafting nothing; the CSV and the
+printable page (also saved as `fix-list.pdf`); Fix with a draft on click, Approve applying once and recorded, Undo
+confirmed and restoring; a value changed in Shopify after the panel opened being refused and reloaded; Shopify's
+userErrors shown and recorded as failed; image alt text per image; Draft all with its count and confirmation and
+saved drafts not regenerated; ticks confirmed or still present after the next audit; missing write scopes (named,
+no Fix buttons, server refuses); and the state before migration 0010. `e2e/mock-shopify.mjs` serves a small
+catalogue (products, a collection, a page, image files, one description carrying a prompt-injection line) with the
+SEO reads and mutations, checks write scopes, and has `/__seo/*` control endpoints to change a value behind the
+app's back. Screenshots are in `seo-fix/` at 1440 and 390 px.
 
 `e2e/agents.test.mjs` covers agents: the not-set-up state, the list, saving
 settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,
