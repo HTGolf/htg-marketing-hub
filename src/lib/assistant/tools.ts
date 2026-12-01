@@ -12,6 +12,10 @@ import { entryToItem, overlaps, shootsToItems } from "@/lib/calendar";
 import { getCalendarEntry, loadEntries, saveCalendarEntry } from "@/lib/calendar-data";
 import { insertItem, updateItem } from "@/lib/items-data";
 import { loadPhotoRows } from "@/lib/photos-data";
+import { ruleFor } from "@/lib/seo/rules";
+import { pressTotals } from "@/lib/seo/press";
+import { listPress } from "@/lib/seo/press-data";
+import { latestAuditSummary } from "@/lib/seo/store";
 import type { MarketingItem } from "@/lib/types";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { listSuggestionRows, readSuggestionRow, type SuggestionRow } from "@/lib/suggestions";
@@ -129,6 +133,51 @@ export async function runReadTool(supabase: ServerSupabase, name: ReadToolName, 
       const list = await listSuggestionRows(supabase, scope);
       if (!list.ok) return fail(list.missing ? "Saved suggestions aren't set up yet (migration 0005 has not been run)." : "Could not read saved suggestions.");
       return ok({ scope, total: list.rows.length, saved: list.rows.map(view) });
+    }
+
+    case "get_seo_audit": {
+      const r = await latestAuditSummary(supabase);
+      if (!r.ok) return fail(r.missing ? "The SEO area isn't set up yet (migration 0006 has not been run)." : r.message);
+      if (!r.data) return ok("No SEO audit has been run yet. The team can run one on the SEO page.");
+      const a = r.data;
+      return ok({
+        audited_at: a.finished_at ?? a.started_at,
+        site: a.site_url,
+        score: a.score,
+        categories: a.summary?.categories.map((c) => ({ category: c.category, score: c.score, weight_percent: c.weight })),
+        pages_checked: a.summary?.pagesChecked,
+        counts: a.summary?.counts,
+        ai_crawlers_blocked: a.site.robots.aiCrawlers.filter((c) => c.blocked).map((c) => c.agent),
+        top_issues: a.issues.slice(0, 12).map((i) => ({
+          severity: i.severity,
+          category: i.category,
+          issue: i.title,
+          affected: i.count,
+          examples: i.items.slice(0, 3).map((x) => (x.note ? `${x.url} (${x.note})` : x.url)),
+          how_to_fix: ruleFor(i.code)?.fix ?? null,
+        })),
+        link: "/seo",
+      });
+    }
+
+    case "list_press_releases": {
+      const r = await listPress(supabase);
+      if (!r.ok) return fail(r.missing ? "The SEO area isn't set up yet (migration 0006 has not been run)." : r.message);
+      const { releases, backlinks } = r.data;
+      return ok({
+        totals: pressTotals(releases, backlinks),
+        releases: releases.slice(0, 30).map((p) => ({
+          headline: p.headline || p.topic.slice(0, 120) || "(untitled)",
+          status: p.status,
+          submitted_on: p.submitted_on,
+          cost_usd: p.cost_usd === null ? null : Number(p.cost_usd),
+          package: p.package_name || null,
+          link: `/seo/press/${p.id}`,
+          backlinks: backlinks
+            .filter((b) => b.press_id === p.id)
+            .map((b) => ({ url: b.url, outlet: b.outlet || null, found_on: b.found_on, entered_dofollow: b.dofollow, last_check: b.check_status, rel: b.check_rel })),
+        })),
+      });
     }
 
     case "get_brand_vision": {

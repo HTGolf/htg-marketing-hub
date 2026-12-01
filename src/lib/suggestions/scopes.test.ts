@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hashInput } from "./hash";
 import { calendarInput } from "./scopes/calendar";
 import { itemInput } from "./scopes/item";
+import { seoInput } from "./scopes/seo";
 import type { MarketingItem } from "@/lib/types";
 import type { CalendarEntryRow } from "@/lib/calendar";
 
@@ -48,5 +49,35 @@ describe("scope inputs", () => {
     // Same data in another order gives the same hash.
     const again = calendarInput([...entries].reverse(), [{ id: "i1", title: "Junior shoot", shoot_date: "2026-12-20" }], "2026-12-01");
     expect(hashInput(again.summary)).toBe(hashInput(summary));
+  });
+
+  it("seo: score, category scores and top issues with counts, most severe first", () => {
+    const issue = (code: string, severity: "critical" | "warning" | "info", count: number, points: number) => ({
+      code, severity, category: "content" as const, title: code, items: [{ url: "https://shop.example/a" }], count, points,
+    });
+    const audit = {
+      site_url: "https://shop.example",
+      score: 71,
+      summary: {
+        score: 71,
+        pagesChecked: 12,
+        counts: { critical: 1, warning: 1, info: 1 },
+        categories: [{ category: "technical" as const, score: 80, weight: 30 }],
+      },
+      issues: [issue("img_alt", "info", 9, 2), issue("missing_title", "critical", 3, 20), issue("long_title", "warning", 4, 6)],
+      site: null,
+      started_at: "2026-11-30T10:00:00Z",
+      finished_at: "2026-11-30T10:02:00Z",
+    };
+    const { summary } = seoInput(audit);
+    expect(summary.score_out_of_100).toBe(71);
+    expect(summary.audited_on).toBe("2026-11-30");
+    expect(summary.categories).toEqual([{ category: "Technical", score: 80, weight_percent: 30 }]);
+    const top = summary.top_issues as { issue: string; pages_affected: number }[];
+    expect(top.map((t) => t.issue)).toEqual(["missing_title", "long_title", "img_alt"]);
+    expect(top[0].pages_affected).toBe(3);
+    // Same findings give the same hash; a new run (another date) does not.
+    expect(hashInput(seoInput({ ...audit, issues: [...audit.issues].reverse() }).summary)).toBe(hashInput(summary));
+    expect(hashInput(seoInput({ ...audit, finished_at: "2026-12-01T10:00:00Z" }).summary)).not.toBe(hashInput(summary));
   });
 });

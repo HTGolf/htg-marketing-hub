@@ -78,15 +78,17 @@ export const readSchemas = {
   list_item_photos: z.object({ item_id: id("Item") }).strict(),
   list_suggestions: z
     .object({
-      scope: z.enum(SCOPE_NAMES).describe("home = Home performance, item = one item, calendar = the marketing calendar"),
+      scope: z.enum(SCOPE_NAMES).describe("home = Home performance, item = one item, calendar = the marketing calendar, seo = the latest SEO site audit"),
       key: z
         .string()
         .trim()
         .max(200)
         .optional()
-        .describe("Only this one: an item id for scope item; for home a range like 30d|previous. Leave out to list the latest saved sets"),
+        .describe("Only this one: an item id for scope item; for home a range like 30d|previous; for calendar upcoming; for seo latest. Leave out to list the latest saved sets"),
     })
     .strict(),
+  get_seo_audit: z.object({}).strict(),
+  list_press_releases: z.object({}).strict(),
 };
 
 export const writeSchemas = {
@@ -204,7 +206,11 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   list_item_photos:
     "An item's reference photos: caption, tag (look and feel, location, talent and wardrobe, product, shot idea), whether it is an upload or an AI example, and when it was added. Text only, no images. Call it when the user asks what references an item has.",
   list_suggestions:
-    "Saved \"How to improve\" suggestions the team already generated for Home performance (per date range), an item, or the calendar: each with title, why, next step, impact, when it was written and the date range or item it covers. Read only: it never writes new suggestions (the team does that with the Refresh button on the page). Say when they were written; they may be out of date.",
+    "Saved \"How to improve\" suggestions the team already generated for Home performance (per date range), an item, the calendar, or the latest SEO site audit: each with title, why, next step, impact, when it was written and the date range or item it covers. Read only: it never writes new suggestions (the team does that with the Refresh button on the page). Say when they were written; they may be out of date.",
+  get_seo_audit:
+    "The newest finished SEO site audit: overall score out of 100, category scores (technical, on-page content, links, structured data, AI search readiness), counts by severity, the top issues with affected pages and how to fix them, and which AI crawlers robots.txt blocks. Read only; it never runs a new audit. Say the audit date when quoting it.",
+  list_press_releases:
+    "Press releases drafted in the SEO area with their status (draft, submitted, published), submission date, cost and package, plus their tracked backlinks (outlet, whether the last check found the link live, followed or nofollow) and totals. Read only.",
   get_brand_vision:
     "The full brand vision. Its text is already in your instructions; call this only if the user asks to see or quote it exactly.",
   create_item:

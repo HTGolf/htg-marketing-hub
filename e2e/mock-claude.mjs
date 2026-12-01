@@ -81,15 +81,47 @@ const searchQueries = [
 ];
 const imagePrompt =
   "Photo of a golf practice green at golden hour, a generic adult golfer in a navy polo chipping with a wedge, low angle, shallow depth of field, warm natural light, no text, no logos.";
+// Press release draft: deliberately includes an invented quote, markdown and a link off the site, so the tests can
+// see the app's clean-up. Links to the audited site use the first address in the prompt's page list.
+const pressParagraphs = [
+  "Harry Taylor Golf today announced the Tour Wedge, a premium sand wedge shaped by founder Harry Taylor, a PGA member and former Tour player who spent his career designing clubs. The wedge is built for golfers who want more control around the green, from tight lies to soft bunker sand.",
+  "The launch continues the company's focus on correct fitting and long-term golfer development. Each wedge is offered in several sole grinds, and the company encourages golfers to choose a grind based on how they deliver the club and the turf they usually play, rather than on a single loft number.",
+  "\"This is the wedge I always wanted to make for real golfers who practice\" said Harry Taylor, founder of the company.",
+  "Golfers can learn how the grinds differ through the brand's educational content, which explains bunker play, chipping and gap management in plain language. The company says education comes before promotion in everything it publishes, and the launch material follows that approach with demonstrations rather than claims.",
+  "[QUOTE FROM HARRY TAYLOR]",
+  "The Tour Wedge is available from the Harry Taylor Golf online store. Golfers who are unsure which grind suits them can take the fitting quiz on the website, which asks about swing, turf and the shots they find hardest, and recommends a set of wedges to cover the gaps in their bag.",
+];
+function pressDraft(body) {
+  const text = userTextOf(body);
+  const first = /SITE PAGES YOU MAY LINK TO[^\n]*\n- (\S+)/.exec(text)?.[1] ?? "https://example.invalid/";
+  const filler = "The company plans further education pieces on wedge fitting and practice routines for golfers of every level in the months ahead.";
+  const paras = [...pressParagraphs];
+  // Pad to a realistic length (about 450 words).
+  while (paras.join(" ").split(/\s+/).length < 440) paras.push(filler);
+  return {
+    headline: "**Harry Taylor Golf Launches the Tour Wedge, a Premium Sand Wedge Designed by Founder Harry Taylor for Real Golfers**",
+    subheadline: "Several sole grinds help golfers match the wedge to their swing and turf",
+    dateline: "[CITY, STATE], Dec. 1, 2026",
+    body: paras.join("\n\n"),
+    anchors: [
+      { text: "Tour Wedge", url: first },
+      { text: "Cheap wedges", url: "https://spam.example.net/buy" },
+    ],
+    keywords: ["Premium Wedges", "sand wedge grinds", "wedge fitting", "Harry Taylor Golf", "golf short game", "extra keyword"],
+  };
+}
+
 // "How to improve" suggestions: fixed advice; the first one carries a running number so a refresh is visible.
 let suggestionCalls = 0;
 function suggestionsFor(text) {
   suggestionCalls += 1;
-  const scope = /calendar/i.test(text.split("\n")[0]) ? "calendar" : /marketing item/i.test(text.split("\n")[0]) ? "item" : "home";
+  const first = text.split("\n")[0];
+  const scope = /calendar/i.test(first) ? "calendar" : /marketing item/i.test(first) ? "item" : /site audit/i.test(first) ? "seo" : "home";
   const lead = {
     home: { title: "Lift return toward the $6 goal", why: "Return per $1 is below the $6 goal for this range." },
     item: { title: "Name the audience in the brief", why: "The brief has a goal but no audience yet." },
     calendar: { title: "Fill the empty weeks", why: "Several of the next eight weeks have nothing planned." },
+    seo: { title: "Fix the missing page titles first", why: "Missing titles are the top critical issue in the audit." },
   }[scope];
   return {
     enough_data: true,
@@ -304,6 +336,9 @@ export function start({ port = 0 } = {}) {
         const asked = /CLARIFICATIONS|QUESTIONS ALREADY ASKED/.test(text);
         out = !asked && /not sure/i.test(text) ? { ready: false, questions: intakeQuestions } : { ready: true, questions: [] };
         usage = helperUsage;
+      } else if ("headline" in props) {
+        out = pressDraft(body);
+        usage = { input_tokens: 2400, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("queries" in props) {
         out = { queries: searchQueries };
         usage = helperUsage;

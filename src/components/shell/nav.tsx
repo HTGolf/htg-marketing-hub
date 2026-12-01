@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrandIcon, CalendarIcon, ChatIcon, HomeIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
+import { BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
-// Phones show five tabs; Settings lives in the account menu there (see the top bar).
+// Phones show six tabs; Settings lives in the account menu there (see the top bar).
 export const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon, phone: true },
   { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
   { href: "/calendar", label: "Calendar", Icon: CalendarIcon, phone: true },
   { href: "/assistant", label: "Assistant", Icon: ChatIcon, phone: true },
+  { href: "/seo", label: "SEO", Icon: GlobeIcon, phone: true },
   { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
   { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
 ];
@@ -81,7 +82,7 @@ export function TabBar() {
       aria-label="Main"
       className="glass-dock fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-xl border border-line-strong p-1.5 shadow-[0_20px_40px_-10px_rgb(0_0_0/0.9)] lg:hidden"
     >
-      <div className="mx-auto grid h-[52px] max-w-lg grid-cols-5 gap-1">
+      <div className="mx-auto grid h-[52px] max-w-lg grid-cols-6 gap-0.5">
         {NAV.filter((n) => n.phone).map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (
@@ -89,7 +90,7 @@ export function TabBar() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-[3px] rounded-[16px] text-[0.65625rem] font-medium transition-colors duration-200 ${
+              className={`flex flex-col items-center justify-center gap-[3px] rounded-[16px] text-[0.625rem] font-medium transition-colors duration-200 ${
                 active ? "bg-panel-hi text-fg" : "text-muted hover:text-fg"
               }`}
             >

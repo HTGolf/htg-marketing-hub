@@ -10,6 +10,7 @@ import * as mockClaude from "./mock-claude.mjs";
 import * as mockShopify from "./mock-shopify.mjs";
 import * as mockMeta from "./mock-meta.mjs";
 import * as mockHiggsfield from "./mock-higgsfield.mjs";
+import * as mockSite from "./mock-site.mjs";
 import { AD_ACCOUNT_ID } from "./metrics-fixture.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -64,6 +65,8 @@ const shopifyNoOrders = await mockShopify.start({ deny: ["abandonedCheckouts"], 
 // Refund-heavy store: negative sales days (e2e/refunds.test.mjs).
 const shopifyRefunds = await mockShopify.start({ variant: "refunds" });
 const meta = await mockMeta.start();
+// The storefront the SEO audit crawls (plain http on 127.0.0.1, allowed only because SEO_ALLOW_LOCAL=1 below).
+const site = await mockSite.start();
 const metaDown = await mockMeta.start({ fail: true });
 const higgsfield = await mockHiggsfield.start({
   key: `e2e-${crypto.randomBytes(4).toString("hex")}`,
@@ -108,7 +111,7 @@ const higgsfieldEnv = {
   HIGGSFIELD_API_BASE_URL: higgsfield.url,
 };
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
-for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA"]) {
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY"]) {
   delete env[k];
 }
 
@@ -144,7 +147,17 @@ try {
   await run(process.execPath, [NEXT_BIN, "build"], env);
 
   await Promise.all([
-    startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url), ...higgsfieldEnv, FRAME_ANCESTORS_EXTRA: `http://localhost:${parentPort}` }),
+    startApp(appPort, appUrl, {
+      ...shopifyEnv,
+      ...metaEnv(meta.url),
+      ...higgsfieldEnv,
+      FRAME_ANCESTORS_EXTRA: `http://localhost:${parentPort}`,
+      // Short steps so the browser has to poll several times; local mode only for the mock site.
+      SEO_SITE_URL: site.url,
+      SEO_ALLOW_LOCAL: "1",
+      SEO_MAX_PAGES: "12",
+      SEO_STEP_SECONDS: "2",
+    }),
     startApp(barePort, bareUrl, {}),
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
     startApp(scopePort, scopeUrl, { ...shopifyEnv, SHOPIFY_API_BASE_URL: shopifyNoOrders.url }),
@@ -153,7 +166,7 @@ try {
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/auth.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -171,6 +184,7 @@ try {
     E2E_SHOPIFY_URL: shopify.url,
     E2E_META_URL: meta.url,
     E2E_HIGGSFIELD_URL: higgsfield.url,
+    E2E_SITE_URL: site.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
   });
 } catch (e) {
@@ -186,5 +200,6 @@ try {
   await meta.close();
   await metaDown.close();
   await higgsfield.close();
+  await site.close();
 }
 process.exit(failed ? 1 : 0);
