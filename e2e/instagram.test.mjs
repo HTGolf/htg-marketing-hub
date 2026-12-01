@@ -103,7 +103,10 @@ before(async () => {
   page.on("dialog", (d) => assert.fail(`unexpected browser dialog: ${d.message()}`));
   await signIn(page, BASE);
 });
+// Files run in name order: leave the mocks as fresh as this file found them (no posts, items or stored files).
 after(async () => {
+  await igSet({ reset: true });
+  await fetch(`${SUPABASE}/__reset`, { method: "POST" });
   await browser?.close();
 });
 
