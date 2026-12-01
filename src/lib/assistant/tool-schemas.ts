@@ -75,7 +75,6 @@ export const readSchemas = {
       path: ["to"],
     }),
   get_brand_vision: z.object({}).strict(),
-  get_agent_report: z.object({ run_id: id("Agent run") }).strict(),
   list_item_photos: z.object({ item_id: id("Item") }).strict(),
   list_suggestions: z
     .object({
@@ -88,6 +87,7 @@ export const readSchemas = {
         .describe("Only this one: an item id for scope item; for home a range like 30d|previous. Leave out to list the latest saved sets"),
     })
     .strict(),
+  get_agent_report: z.object({ run_id: id("Agent run") }).strict(),
 };
 
 export const writeSchemas = {
