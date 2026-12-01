@@ -149,6 +149,8 @@ test("sign in lands on home", async () => {
 
 test("command field: Ctrl+K focuses it and Enter opens the assistant with the text", async () => {
   await page.goto(`${BASE}/items`);
+  // The shortcut is wired up on hydration; pressing before that does nothing.
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("Control+K");
   const field = page.getByRole("textbox", { name: "Ask the assistant or search" });
   assert.ok(await field.evaluate((el) => el === document.activeElement), "focused by the shortcut");
@@ -730,10 +732,16 @@ test("generate all sections", async () => {
   assert.match(totals, /Nice-to-have\s+40 min/i);
   assert.match(totals, /Total\s+1 h 55 min/i);
   const reqs = await claudeRequests();
-  assert.equal(reqs.length, 2, "creative director + brand guardian");
-  assert.equal(reqs[0].body.model, "claude-sonnet-5-5");
-  assert.equal(reqs[1].body.model, "claude-haiku-5-5");
-  assert.ok(reqs[0].body.system[0].cache_control, "system prompt is cache-marked");
+  assert.equal(reqs.length, 3, "clarifying check + creative director + brand guardian");
+  const props = (r) => r.body.output_config?.format?.schema?.properties ?? {};
+  const [check, cd, bg] = reqs;
+  assert.ok("ready" in props(check), "the clarifying check runs first");
+  assert.equal(check.body.model, "claude-haiku-5-5", "the check uses the cheapest model");
+  assert.ok("concept" in props(cd));
+  assert.equal(cd.body.model, "claude-sonnet-5-5");
+  assert.ok("verdict" in props(bg));
+  assert.equal(bg.body.model, "claude-haiku-5-5");
+  assert.ok(cd.body.system[0].cache_control, "system prompt is cache-marked");
   await shot("items-detail-after");
   await shot("items-detail-after-top", { fullPage: false, prepare: () => page.evaluate(() => window.scrollTo(0, 0)) });
   const scrollTo = (id) => () => page.evaluate((i) => document.getElementById(i).scrollIntoView(), id);
