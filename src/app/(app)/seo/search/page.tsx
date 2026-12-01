@@ -37,6 +37,7 @@ export default async function SeoSearchPage() {
   const gsc = searchConsoleEnv();
   const missing = (!audit.ok && audit.missing) || (!questions.ok && questions.missing);
   const latest = audit.ok ? audit.data : null;
+  const prelaunch = Boolean(latest?.summary?.prelaunch);
   const has = (code: string) => Boolean(latest?.issues.some((i) => i.code === code));
 
   return (
@@ -84,18 +85,27 @@ export default async function SeoSearchPage() {
           </h2>
           <p className="mt-2 text-[0.875rem] leading-relaxed text-fg-2">
             AI assistants can only recommend pages they are allowed to read and can understand. From the latest audit
-            {latest ? ` (${formatTimestamp(latest.finished_at ?? latest.started_at)})` : ""}:
+            {latest ? ` (${formatTimestamp(latest.finished_at ?? latest.started_at)}${prelaunch ? ", pre-launch: audited behind the storefront password" : ""})` : ""}:
           </p>
           {latest ? (
             <ul className="well mt-4 divide-y divide-line" data-testid="ai-readiness">
-              {latest.site.robots.aiCrawlers.map((c) => (
-                <Ready
-                  key={c.agent}
-                  ok={!c.blocked}
-                  label={`${c.agent} (${c.owner})`}
-                  detail={c.blocked ? `Blocked in robots.txt. Used for ${c.purpose}.` : `Allowed. Used for ${c.purpose}.`}
-                />
-              ))}
+              {latest.site.robots.aiCrawlers.map((c) => {
+                const untilLaunch = c.blocked && prelaunch && latest.site.robots.blocksAll;
+                return (
+                  <Ready
+                    key={c.agent}
+                    ok={untilLaunch ? null : !c.blocked}
+                    label={`${c.agent} (${c.owner})`}
+                    detail={
+                      untilLaunch
+                        ? `Blocked while the store is password protected (expected until launch). Used for ${c.purpose}.`
+                        : c.blocked
+                          ? `Blocked in robots.txt. Used for ${c.purpose}.`
+                          : `Allowed. Used for ${c.purpose}.`
+                    }
+                  />
+                );
+              })}
               <Ready ok={!has("ai_nosnippet")} label="Pages can be quoted" detail={has("ai_nosnippet") ? "Some pages forbid snippets (nosnippet)." : "No page forbids snippets."} />
               <Ready
                 ok={!has("product_schema_missing") && !has("jsonld_invalid")}

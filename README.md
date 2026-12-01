@@ -45,6 +45,7 @@ Environment variables (never commit real values):
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 | `SEO_SITE_URL` | Optional. The store's public https address for the SEO site audit, e.g. `https://www.harrytaylorgolf.com`. See [SEO](#seo) |
 | `SEO_MAX_PAGES` | Optional. Pages per audit, default 40, never more than 150 |
+| `SEO_STOREFRONT_PASSWORD` | Optional, server only. The Shopify storefront password, so the audit can sign in before launch. See [Before launch](#before-launch-storefront-password) |
 | `SEO_STEP_SECONDS` | Optional. Seconds of crawling per audit request, default 30 (2 to 30). Lower it only if your host's function time limit is under about 45 seconds |
 | `GSC_SITE_URL`, `GSC_CLIENT_EMAIL`, `GSC_PRIVATE_KEY` | Reserved for a future Google Search Console connection. Not used yet |
 
@@ -187,7 +188,8 @@ and link check runs only when someone presses its button, and the saved result i
 **Setup:** run `supabase/migrations/0006_seo.sql` in the Supabase SQL editor (safe to run again). It adds `seo_audits`,
 `seo_questions`, `seo_question_results`, `seo_press_releases` and `seo_backlinks`, with the same access as the other
 team tables (signed-in users read and write, anon nothing). Until it is run the SEO pages say they are not set up yet.
-Then add `SEO_SITE_URL` in Vercel (https only, the live store domain, not the `.myshopify.com` address) and redeploy.
+Then add `SEO_SITE_URL` in Vercel (https only, the live store domain, not the `.myshopify.com` address; before the domain is connected, the
+`.myshopify.com` address works too) and redeploy.
 
 ### Site audit (no AI, no cost)
 
@@ -214,6 +216,31 @@ matters" and "how to fix" (`src/lib/seo/rules.ts`). The last 20 runs are kept, w
 with the previous run (fixed, new, still open) and a CSV export per run. Below the score, **How to improve** (the saved AI
 suggestions panel, scope `seo`) suggests what to fix first from the latest audit's scores and top issues; it is
 written only when someone presses Get suggestions.
+
+### Before launch (storefront password)
+
+While the Shopify store is behind its storefront password, every page shows the password page, so an audit would
+only check that. Add `SEO_STOREFRONT_PASSWORD` in Vercel (server only; the password visitors type, from Shopify's
+Online Store, Preferences, not an admin password) and redeploy. Each audit then first loads the home page: if it is the
+password page, the server signs in the way a visitor does (posts the password form to `/password` on the store's own
+address, keeps the cookies the store sets for that run, checks the home page is no longer the password page) and
+audits the real pages.
+
+- Password page and no `SEO_STOREFRONT_PASSWORD`: the run stops straight away and the page says to add it, instead of
+  auditing the password page.
+- Password set but refused: the run stops with "The storefront password was not accepted".
+- Signed in: the run and its results are labelled **Pre-launch: audited behind the storefront password**. Findings the
+  password itself causes (robots.txt blocking everything and so every AI crawler, robots.txt or the sitemap not being
+  served, noindex on every page) are listed under **Expected until launch** and take no points. Everything else
+  (titles, descriptions, headings, alt text, structured data, links, speed) is scored as usual. While robots.txt
+  blocks everything on a pre-launch run, the crawl ignores it (a launched store's robots.txt is always obeyed).
+- No password page: nothing changes (the variable is ignored). Remove it after launch.
+
+The password and the cookies are only ever sent to the exact origin of `SEO_SITE_URL` over https, are never sent to
+a redirect target (the reply to the sign-in is not followed, and the crawl refuses redirects off the site as always),
+and are never logged, saved or shown. Runs are split into steps, so each step signs in again in memory; only the
+"pre-launch" flag is saved with the run (in its summary, so no migration is needed). The suggestions and the assistant
+are told when the latest audit is pre-launch.
 
 Safety: the audit only fetches https addresses on the configured site's own origin, follows redirects one hop at a
 time and refuses any that leave it, refuses IP addresses and hosts that resolve to private, loopback or link-local

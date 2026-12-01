@@ -148,8 +148,14 @@ export async function runReadTool(supabase: ServerSupabase, name: ReadToolName, 
         categories: a.summary?.categories.map((c) => ({ category: c.category, score: c.score, weight_percent: c.weight })),
         pages_checked: a.summary?.pagesChecked,
         counts: a.summary?.counts,
+        ...(a.summary?.prelaunch
+          ? {
+              pre_launch: "Audited behind the Shopify storefront password (store not launched). Issues marked expected_until_launch are caused by the password, are not scored and clear at launch.",
+            }
+          : {}),
         ai_crawlers_blocked: a.site.robots.aiCrawlers.filter((c) => c.blocked).map((c) => c.agent),
         top_issues: a.issues.slice(0, 12).map((i) => ({
+          ...(i.expected ? { expected_until_launch: true } : {}),
           severity: i.severity,
           category: i.category,
           issue: i.title,

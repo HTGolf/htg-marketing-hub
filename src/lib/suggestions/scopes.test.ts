@@ -80,4 +80,26 @@ describe("scope inputs", () => {
     expect(hashInput(seoInput({ ...audit, issues: [...audit.issues].reverse() }).summary)).toBe(hashInput(summary));
     expect(hashInput(seoInput({ ...audit, finished_at: "2026-12-01T10:00:00Z" }).summary)).not.toBe(hashInput(summary));
   });
+
+  it("seo: a pre-launch audit says so and keeps password-caused findings out of the top issues", () => {
+    const base = {
+      site_url: "https://shop.example",
+      score: 90,
+      summary: { score: 90, pagesChecked: 5, counts: { critical: 0, warning: 1, info: 0 }, categories: [], prelaunch: true, expected: 1 },
+      issues: [
+        { code: "robots_blocks_all", severity: "critical" as const, category: "technical" as const, title: "robots.txt blocks everything", items: [], count: 1, points: 0, expected: true },
+        { code: "title_length", severity: "warning" as const, category: "content" as const, title: "Titles too long", items: [], count: 2, points: 5 },
+      ],
+      site: null,
+      started_at: "2026-11-30T10:00:00Z",
+      finished_at: "2026-11-30T10:02:00Z",
+    };
+    const { summary } = seoInput(base);
+    expect(summary.pre_launch).toMatch(/storefront password/);
+    expect(summary.expected_until_launch).toEqual(["robots.txt blocks everything"]);
+    expect((summary.top_issues as { issue: string }[]).map((t) => t.issue)).toEqual(["Titles too long"]);
+    // A launched store's summary has no pre-launch keys at all (so its hash is unchanged).
+    const launched = seoInput({ ...base, summary: { ...base.summary, prelaunch: undefined }, issues: [base.issues[1]] }).summary;
+    expect("pre_launch" in launched || "expected_until_launch" in launched).toBe(false);
+  });
 });

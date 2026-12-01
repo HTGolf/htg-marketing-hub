@@ -6,6 +6,7 @@ import { RefreshIcon } from "@/components/ui/icons";
 import { Banner } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import type { AuditProgress } from "@/lib/seo/store";
+import { stopCodeOf } from "@/lib/seo/storefront-messages";
 
 const PHASE_LABEL: Record<string, string> = {
   site: "Checking robots.txt, sitemap and https",
@@ -65,7 +66,8 @@ export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | 
       toast.success(`Audit finished. Score ${current.score ?? "-"} of 100.`);
       router.refresh();
     } else if (current.status === "failed") {
-      setError(current.error ?? "The audit stopped. Please run it again.");
+      // A storefront password stop has its own panel on the page (shown after the refresh).
+      if (!stopCodeOf(current.error)) setError(current.error ?? "The audit stopped. Please run it again.");
       router.refresh();
     }
   }
