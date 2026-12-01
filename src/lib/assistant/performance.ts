@@ -8,15 +8,15 @@ import { loadMeta, loadShopify } from "@/lib/metrics";
 import { RANGE_LABEL, metricsToday, resolveRange, METRICS_TIME_ZONE } from "@/lib/metrics/range";
 import type { MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
 
-function shopBlock(days: ShopifyMetrics["current"], currency: string, abandonedCapped: boolean) {
+function shopBlock(days: ShopifyMetrics["current"], currency: string, abandonedCapped: boolean, abandonedOk = true) {
   const t = summarizeShop(days);
   return {
     total_sales: moneyExact(t.sales, currency),
     orders: countExact(t.orders),
     visitors: t.sessions == null ? "unavailable" : countExact(t.sessions),
     conversion_rate: t.conversion == null ? "unavailable" : percent(t.conversion),
-    abandoned_carts: `${countExact(t.abandoned)}${abandonedCapped ? "+" : ""}`,
-    abandoned_cart_value: moneyExact(t.abandonedValue, currency),
+    abandoned_carts: abandonedOk ? `${countExact(t.abandoned)}${abandonedCapped ? "+" : ""}` : "unavailable",
+    abandoned_cart_value: abandonedOk ? moneyExact(t.abandonedValue, currency) : "unavailable",
   };
 }
 
@@ -73,8 +73,9 @@ export async function performanceSnapshot(key: RangeKey, now: Date = new Date())
       ? {
           status: "connected",
           currency: shop.currency,
-          current: shopBlock(shop.current, shop.currency, shop.abandonedCapped),
-          previous: shopBlock(shop.previous, shop.currency, false),
+          current: shopBlock(shop.current, shop.currency, shop.abandonedCapped, !shop.abandonedError),
+          previous: shopBlock(shop.previous, shop.currency, false, !shop.abandonedError),
+          note: shop.abandonedError ? `Abandoned carts are unavailable: ${shop.abandonedError.message}` : undefined,
         }
       : notOk("Shopify", shopify),
     meta_ads: ads

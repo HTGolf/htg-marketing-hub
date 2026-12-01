@@ -1,5 +1,6 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Guardrails } from "@/lib/brand";
+import { BRIEF_KEYS, BRIEF_LABELS } from "@/lib/brief";
 import { formatDate, formatMinutes, todayIso } from "@/lib/format";
 import { groupShotsByScene, shotTotals, totalMinutes } from "@/lib/shots";
 import { colors } from "@/lib/theme";
@@ -142,6 +143,8 @@ export function BriefDocument({
   const groups = groupShotsByScene(shots);
   let n = 0;
   const next = () => pad(++n);
+  const briefRows = BRIEF_KEYS.filter((k) => item.brief?.[k]?.trim());
+  const answers = (item.brief?.clarifications ?? []).filter((c) => c.answer.trim());
 
   return (
     <Document title={`${item.title} · Production brief`} author="Harry Taylor Golf" subject="Production brief">
@@ -182,6 +185,25 @@ export function BriefDocument({
         </View>
 
         {item.idea ? <Text style={s.idea}>{item.idea}</Text> : null}
+
+        {/* Brief (optional fields and answered clarifications) */}
+        {briefRows.length || answers.length ? (
+          <View>
+            <SectionHead title="Brief" min={60} />
+            {briefRows.map((k) => (
+              <Row key={k} label={BRIEF_LABELS[k]}>
+                <Text style={s.body}>{item.brief![k]}</Text>
+              </Row>
+            ))}
+            {answers.map((c) => (
+              <Row key={c.question} label="Clarified">
+                <Text style={s.body}>
+                  {c.question} {c.answer}
+                </Text>
+              </Row>
+            ))}
+          </View>
+        ) : null}
 
         {/* Concept */}
         {item.concept ? (

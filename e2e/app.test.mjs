@@ -149,6 +149,8 @@ test("sign in lands on home", async () => {
 
 test("command field: Ctrl+K focuses it and Enter opens the assistant with the text", async () => {
   await page.goto(`${BASE}/items`);
+  // The shortcut is wired up on hydration; pressing before that does nothing.
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("Control+K");
   const field = page.getByRole("textbox", { name: "Ask the assistant or search" });
   assert.ok(await field.evaluate((el) => el === document.activeElement), "focused by the shortcut");
@@ -168,6 +170,7 @@ test("command field: Ctrl+K focuses it and Enter opens the assistant with the te
 
 const BARE = process.env.E2E_BARE_URL;
 const BROKEN = process.env.E2E_BROKEN_URL;
+const SCOPE = process.env.E2E_SCOPE_URL;
 const SHOPIFY_MOCK = process.env.E2E_SHOPIFY_URL;
 
 function expected(cur, prev) {
@@ -368,6 +371,28 @@ test("performance: Meta failing leaves Shopify working", async () => {
   await page.goto(`${BROKEN}/settings`);
   assert.match(await page.getByTestId("connection-meta").innerText(), /Error[\s\S]*Meta rejected the access token/);
   assert.match(await page.getByTestId("connection-shopify").innerText(), /Connected[\s\S]*HTG e2e store/);
+});
+
+test("performance: a refused permission is named, and sales still load", async () => {
+  // This store's app lacks read_orders, so Shopify refuses abandoned checkouts.
+  await page.goto(`${SCOPE}/`);
+  await page.getByTestId("performance").waitFor();
+  const e = expected([1, 30], [31, 60]);
+  assert.equal(await kpiValue("total-sales"), compactUsd(e.shop.sales));
+  assert.equal(await kpiValue("abandoned"), "—");
+  assert.match(await page.getByTestId("kpi-abandoned").innerText(), /Needs the read_orders scope/);
+  assert.match(
+    await page.getByTestId("note-abandoned").innerText(),
+    /refused abandoned checkouts\. The app doesn't have the read_orders scope\. Add the read_orders scope/,
+  );
+  assert.equal(await page.getByTestId("note-Shopify").count(), 0);
+
+  await page.goto(`${SCOPE}/settings`);
+  const conn = await page.getByTestId("connection-shopify").innerText();
+  assert.match(conn, /Connected, missing permission[\s\S]*HTG e2e store[\s\S]*read_orders/);
+  assert.doesNotMatch(conn, /Check in Vercel/);
+  await page.getByTestId("connections").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(SHOTS, "home2-settings-missing-permission-1440.png"), fullPage: true });
 });
 
 test("settings: connections show connected without any token values", async () => {
@@ -707,10 +732,16 @@ test("generate all sections", async () => {
   assert.match(totals, /Nice-to-have\s+40 min/i);
   assert.match(totals, /Total\s+1 h 55 min/i);
   const reqs = await claudeRequests();
-  assert.equal(reqs.length, 2, "creative director + brand guardian");
-  assert.equal(reqs[0].body.model, "claude-sonnet-5-5");
-  assert.equal(reqs[1].body.model, "claude-haiku-5-5");
-  assert.ok(reqs[0].body.system[0].cache_control, "system prompt is cache-marked");
+  assert.equal(reqs.length, 3, "clarifying check + creative director + brand guardian");
+  const props = (r) => r.body.output_config?.format?.schema?.properties ?? {};
+  const [check, cd, bg] = reqs;
+  assert.ok("ready" in props(check), "the clarifying check runs first");
+  assert.equal(check.body.model, "claude-haiku-5-5", "the check uses the cheapest model");
+  assert.ok("concept" in props(cd));
+  assert.equal(cd.body.model, "claude-sonnet-5-5");
+  assert.ok("verdict" in props(bg));
+  assert.equal(bg.body.model, "claude-haiku-5-5");
+  assert.ok(cd.body.system[0].cache_control, "system prompt is cache-marked");
   await shot("items-detail-after");
   await shot("items-detail-after-top", { fullPage: false, prepare: () => page.evaluate(() => window.scrollTo(0, 0)) });
   const scrollTo = (id) => () => page.evaluate((i) => document.getElementById(i).scrollIntoView(), id);

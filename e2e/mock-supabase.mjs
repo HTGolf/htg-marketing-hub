@@ -15,10 +15,17 @@ const TABLES = [
   "calendar_entries",
   "assistant_conversations",
   "assistant_messages",
+  "item_photos",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
 
+// The browser uploads straight to storage with a signed URL, so storage answers cross-origin requests.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, x-upsert, content-type, cache-control, x-supabase-api-version",
+};
 const b64 = (b) => Buffer.from(b).toString("base64url");
 
 function readSeedBrandVision() {
@@ -41,7 +48,14 @@ const CHECKS = {
   assistant_messages: {
     role: ["user", "assistant", "tool_result"],
   },
+  item_photos: {
+    tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
+    source: ["upload", "generated"],
+    status: ["ready", "generating", "failed"],
+  },
 };
+// Storage (migration 0004): one private bucket, signed-in users only, 8 MB, jpg/png/webp.
+const BUCKETS = { "item-photos": { limit: 8 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] } };
 const CALL_STATUSES = [null, "auto", "pending", "approved", "declined", "skipped", "failed"];
 
 /** `others` adds more sign-in accounts ({ email, password }), e.g. a second teammate. */
@@ -61,7 +75,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     calendar_entries: [],
     assistant_conversations: [],
     assistant_messages: [],
+    item_photos: [],
   };
+  // Storage objects: "bucket/path" -> { bytes, type, owner }.
+  const objects = new Map();
+  // Signed tokens: token -> { kind: "upload" | "read", key, exp }.
+  const storageTokens = new Map();
   // Tables a test has made "missing" (as if their migration had not been run).
   const missingTables = new Set();
   const refreshTokens = new Map(); // token -> session id
@@ -247,7 +266,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     if (table === "marketing_items") {
       return {
         id: crypto.randomUUID(), status: "Idea", idea: "", shoot_date: null, shoot_location: null, deliverables: null,
-        concept: null, locations: null, shot_list: null, brand_check: null, created_by: claims.sub,
+        concept: null, locations: null, shot_list: null, brand_check: null, brief: null, created_by: claims.sub,
         created_at: t, updated_at: t, ...row,
       };
     }
@@ -272,6 +291,13 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         status: null, summary: null, decided_at: null, created_at: t, ...row, seq: ++messageSeq,
       };
     }
+    if (table === "item_photos") {
+      return {
+        id: crypto.randomUUID(), caption: "", tag: "Look and feel", source: "upload", status: "ready", storage_path: null,
+        prompt: null, provider: null, provider_job_id: null, usage_id: null, error: null, width: null, height: null,
+        created_by: claims.sub, created_at: t, updated_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -287,6 +313,14 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       if (row.end_date != null && row.end_date < row.start_date) {
         return 'new row for relation "calendar_entries" violates check constraint "calendar_entries_check"';
       }
+    }
+    if (table === "item_photos") {
+      if (!db.marketing_items.some((i) => i.id === row.item_id)) {
+        return 'insert or update on table "item_photos" violates foreign key constraint "item_photos_item_id_fkey"';
+      }
+      if (row.status === "ready" && !row.storage_path) return 'new row for relation "item_photos" violates check constraint';
+      if (row.source !== "generated" && row.prompt != null) return 'new row for relation "item_photos" violates check constraint';
+      if (String(row.caption ?? "").length > 300) return 'new row for relation "item_photos" violates check constraint';
     }
     if (table === "brand_vision" && !row.content) return 'null value in column "content" violates not-null constraint';
     if (table === "assistant_messages") {
@@ -403,7 +437,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       }
       for (const row of hit) {
         Object.assign(row, patch);
-        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations"].includes(table)) row.updated_at = now();
+        if (["marketing_items", "brand_vision", "calendar_entries", "assistant_conversations", "item_photos"].includes(table)) {
+          row.updated_at = now();
+        }
       }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
@@ -416,10 +452,118 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         const gone = new Set(hit.map((r) => r.id));
         db.assistant_messages = db.assistant_messages.filter((m) => !gone.has(m.conversation_id));
       }
+      if (table === "marketing_items") {
+        const gone = new Set(hit.map((r) => r.id));
+        db.item_photos = db.item_photos.filter((p) => !gone.has(p.item_id));
+      }
       if (!wantsRep) return send(res, 204);
       return json(200, project(hit, select));
     }
     return pgError(res, 405, "PGRST000", "method not allowed");
+  }
+
+  // ------------------------------------------------------------------ Storage
+  const readRaw = (req) =>
+    new Promise((resolve) => {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => resolve(Buffer.concat(chunks)));
+    });
+  const storageError = (res, status, error, message) => send(res, status, { statusCode: String(status), error, message }, CORS);
+  const newToken = (kind, key, ttlSeconds) => {
+    const token = crypto.randomBytes(16).toString("hex");
+    storageTokens.set(token, { kind, key, exp: Date.now() + ttlSeconds * 1000 });
+    return token;
+  };
+  const tokenFor = (token, kind, key) => {
+    const t = storageTokens.get(String(token));
+    return Boolean(t && t.kind === kind && t.key === key && t.exp > Date.now());
+  };
+  const splitKey = (rest) => {
+    const slash = rest.indexOf("/");
+    if (slash < 0) return { bucket: rest, path: "" };
+    return { bucket: rest.slice(0, slash), path: decodeURIComponent(rest.slice(slash + 1)) };
+  };
+  async function putObject(req, res, bucket, objectPath, owner, upsert) {
+    const spec = BUCKETS[bucket];
+    if (!spec) return storageError(res, 404, "Bucket not found", "Bucket not found");
+    const bytes = await readRaw(req);
+    const type = String(req.headers["content-type"] ?? "").split(";")[0].trim();
+    if (type.startsWith("multipart/")) return storageError(res, 400, "invalid_request", "mock storage only accepts raw bodies");
+    if (bytes.length > spec.limit) return storageError(res, 413, "Payload too large", "The object exceeded the maximum allowed size");
+    if (!spec.types.includes(type)) return storageError(res, 415, "invalid_mime_type", `mime type ${type} is not supported`);
+    const key = `${bucket}/${objectPath}`;
+    if (objects.has(key) && !upsert) return storageError(res, 409, "Duplicate", "The resource already exists");
+    objects.set(key, { bytes, type, owner });
+    return send(res, 200, { Key: key, Id: crypto.randomUUID() }, CORS);
+  }
+  async function handleStorage(req, res, url, sub) {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, CORS);
+      return res.end();
+    }
+    // Signed reads and signed uploads need only their token.
+    if (sub.startsWith("object/sign/") && req.method === "GET") {
+      const { bucket, path: objectPath } = splitKey(sub.slice("object/sign/".length));
+      const key = `${bucket}/${objectPath}`;
+      if (!tokenFor(url.searchParams.get("token"), "read", key)) return storageError(res, 400, "InvalidJWT", "invalid signature");
+      const obj = objects.get(key);
+      if (!obj) return storageError(res, 404, "not_found", "Object not found");
+      res.writeHead(200, { ...CORS, "Content-Type": obj.type, "Content-Length": obj.bytes.length });
+      return res.end(obj.bytes);
+    }
+    if (sub.startsWith("object/upload/sign/") && req.method === "PUT") {
+      const { bucket, path: objectPath } = splitKey(sub.slice("object/upload/sign/".length));
+      const t = storageTokens.get(String(url.searchParams.get("token")));
+      if (!tokenFor(url.searchParams.get("token"), "upload", `${bucket}/${objectPath}`)) {
+        return storageError(res, 400, "InvalidJWT", "invalid signature");
+      }
+      storageTokens.delete(String(url.searchParams.get("token")));
+      return putObject(req, res, bucket, objectPath, t.owner, false);
+    }
+    // Everything else: signed-in users only (the bucket policies are for the authenticated role).
+    const claims = bearerClaims(req);
+    if (!claims || claims.role !== "authenticated") return storageError(res, 403, "Unauthorized", "new row violates row-level security policy");
+    if (sub.startsWith("object/upload/sign/") && req.method === "POST") {
+      const { bucket, path: objectPath } = splitKey(sub.slice("object/upload/sign/".length));
+      if (!BUCKETS[bucket]) return storageError(res, 404, "Bucket not found", "Bucket not found");
+      const token = newToken("upload", `${bucket}/${objectPath}`, 7200);
+      storageTokens.get(token).owner = claims.sub;
+      return send(res, 200, { url: `/object/upload/sign/${bucket}/${encodeURI(objectPath)}?token=${token}` }, CORS);
+    }
+    if (sub.startsWith("object/sign/") && req.method === "POST") {
+      const bucket = sub.slice("object/sign/".length);
+      const body = await readBody(req);
+      const ttl = Number(body.expiresIn ?? 60);
+      const list = (body.paths ?? []).map((p) => {
+        const key = `${bucket}/${p}`;
+        if (!objects.has(key)) return { path: p, signedURL: null, error: "Either the object does not exist or you do not have access to it" };
+        const token = newToken("read", key, ttl);
+        return { path: p, signedURL: `/object/sign/${bucket}/${encodeURI(p)}?token=${token}`, error: null };
+      });
+      return send(res, 200, list, CORS);
+    }
+    if (sub.startsWith("object/") && req.method === "DELETE") {
+      const bucket = sub.slice("object/".length);
+      const body = await readBody(req);
+      const removed = [];
+      for (const p of body.prefixes ?? []) {
+        if (objects.delete(`${bucket}/${p}`)) removed.push({ name: p, bucket_id: bucket });
+      }
+      return send(res, 200, removed, CORS);
+    }
+    if (sub.startsWith("object/") && req.method === "POST") {
+      const { bucket, path: objectPath } = splitKey(sub.slice("object/".length));
+      return putObject(req, res, bucket, objectPath, claims.sub, req.headers["x-upsert"] === "true");
+    }
+    if (sub.startsWith("object/") && req.method === "GET") {
+      const { bucket, path: objectPath } = splitKey(sub.slice("object/".length));
+      const obj = objects.get(`${bucket}/${objectPath}`);
+      if (!obj) return storageError(res, 404, "not_found", "Object not found");
+      res.writeHead(200, { ...CORS, "Content-Type": obj.type, "Content-Length": obj.bytes.length });
+      return res.end(obj.bytes);
+    }
+    return storageError(res, 404, "not_found", `no storage route ${req.method} ${sub}`);
   }
 
   // ------------------------------------------------------------------ server
@@ -429,6 +573,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       const p = url.pathname;
       if (p.startsWith("/auth/v1/")) return await handleAuth(req, res, url, p.slice("/auth/v1/".length));
       if (p.startsWith("/rest/v1/")) return await handleRest(req, res, url, p.slice("/rest/v1/".length));
+      if (p.startsWith("/storage/v1/")) return await handleStorage(req, res, url, p.slice("/storage/v1/".length));
       // Test-only control surface (never reachable from the app).
       if (p === "/__reset" && req.method === "POST") {
         db.marketing_items = [];
@@ -436,6 +581,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.calendar_entries = [];
         db.assistant_conversations = [];
         db.assistant_messages = [];
+        db.item_photos = [];
+        objects.clear();
+        storageTokens.clear();
         missingTables.clear();
         return send(res, 200, { ok: true });
       }
@@ -454,6 +602,10 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return send(res, 200, { ok: true, count: db[body.table].length });
       }
       if (p === "/__state" && req.method === "GET") return send(res, 200, db);
+      // Test-only: list stored objects (keys, types and sizes; never the bytes).
+      if (p === "/__objects" && req.method === "GET") {
+        return send(res, 200, [...objects].map(([key, o]) => ({ key, type: o.type, size: o.bytes.length, owner: o.owner })));
+      }
       if (p === "/__otp" && req.method === "POST") {
         const body = await readBody(req);
         const hash = crypto.randomBytes(12).toString("hex");

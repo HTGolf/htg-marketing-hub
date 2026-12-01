@@ -2,6 +2,7 @@
  * Turns a proposed write into the plain-language card the user approves: field by field, and for updates
  * the old value next to the new one. Pure, so it is unit tested and the card always matches the stored call.
  */
+import { BRIEF_KEYS, BRIEF_LABELS } from "@/lib/brief";
 import { formatDate } from "@/lib/format";
 import type { ChangeLine, ChangeSummary } from "./types";
 import type { WriteToolName } from "./tool-schemas";
@@ -42,6 +43,17 @@ function display(field: string, value: unknown, ctx: SummaryContext): string | n
 
 const same = (a: unknown, b: unknown) => (a ?? "") === (b ?? "") || String(a ?? "") === String(b ?? "");
 
+/** Brief fields appear on the card as "Brief: Goal" and so on, one line each. */
+function flattenBrief(record: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(record ?? {}) };
+  const brief = record?.brief as Record<string, unknown> | null | undefined;
+  delete out.brief;
+  if (brief && typeof brief === "object") for (const k of BRIEF_KEYS) if (k in brief) out[`brief.${k}`] = brief[k];
+  return out;
+}
+for (const k of BRIEF_KEYS) FIELD_LABEL[`brief.${k}`] = `Brief: ${BRIEF_LABELS[k]}`;
+const BRIEF_ORDER = BRIEF_KEYS.map((k) => `brief.${k}`);
+
 function createLines(input: Record<string, unknown>, order: string[], ctx: SummaryContext): ChangeLine[] {
   return order
     .filter((f) => display(f, input[f], ctx) !== null)
@@ -62,7 +74,11 @@ export function buildChangeSummary(name: WriteToolName, input: Record<string, un
   const currentTitle = typeof ctx.current?.title === "string" ? ctx.current.title : undefined;
   switch (name) {
     case "create_item":
-      return { title: "Create an item", target: String(input.title ?? ""), lines: createLines(input, ITEM_FIELDS, ctx) };
+      return {
+        title: "Create an item",
+        target: String(input.title ?? ""),
+        lines: createLines(flattenBrief(input), [...ITEM_FIELDS, ...BRIEF_ORDER], ctx),
+      };
     case "create_calendar_entry":
       return {
         title: "Add to the calendar",
@@ -71,7 +87,10 @@ export function buildChangeSummary(name: WriteToolName, input: Record<string, un
       };
     case "update_item":
     case "update_calendar_entry": {
-      const lines = updateLines(input, name === "update_item" ? ITEM_FIELDS : ENTRY_FIELDS, ctx);
+      const lines =
+        name === "update_item"
+          ? updateLines(flattenBrief(input), [...ITEM_FIELDS, ...BRIEF_ORDER], { ...ctx, current: flattenBrief(ctx.current) })
+          : updateLines(input, ENTRY_FIELDS, ctx);
       return {
         title: name === "update_item" ? "Update item" : "Update calendar entry",
         target: currentTitle,

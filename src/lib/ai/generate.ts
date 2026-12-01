@@ -1,3 +1,5 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { plannerPhotoBlocks } from "@/lib/photos-data";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import type { MarketingItem } from "@/lib/types";
 import { buildBrandGuardianSystem, buildBrandGuardianUser } from "./prompts/brand-guardian";
@@ -36,13 +38,27 @@ export async function generateForItem(
     .maybeSingle();
   if (visionError || !vision) throw new Error("Brand vision is missing. Add it on the Brand page.");
 
+  // Reference photos (scaled down) go first as visual direction; the item text follows.
+  const userText = buildCreativeDirectorUser(item, opts.sections, opts.instruction);
+  const photos = await plannerPhotoBlocks(supabase, itemId).catch(() => []);
+  const user: string | Anthropic.ContentBlockParam[] = photos.length
+    ? [
+        {
+          type: "text",
+          text: "REFERENCE PHOTOS FROM THE TEAM (visual direction only: use them to steer the plan, do not describe them back)",
+        },
+        ...photos,
+        { type: "text", text: userText },
+      ]
+    : userText;
+
   const output = await runStructured({
     supabase,
     itemId,
     agent: "creative_director",
     model: opts.deep ? "opus" : "sonnet",
     system: buildCreativeDirectorSystem(vision.content),
-    user: buildCreativeDirectorUser(item, opts.sections, opts.instruction),
+    user,
     schema: creativeOutputSchema(opts.sections),
   });
 

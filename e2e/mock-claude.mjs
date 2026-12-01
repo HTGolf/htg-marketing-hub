@@ -55,6 +55,37 @@ const brandCheck = {
   ],
 };
 
+// ---------------------------------------------------------------- helpers (clarifying check, search ideas, image prompt)
+const intakeQuestions = [
+  {
+    id: "placement",
+    question: "Where will this run first?",
+    why: "Placement decides the shape and the length of every shot.",
+    suggestions: ["Instagram Reels", "YouTube pre-roll", "TV"],
+  },
+  {
+    id: "talent",
+    question: "Who should be on camera?",
+    why: "It changes the locations and the shot list.",
+    suggestions: ["Harry only", "A junior golfer and a parent"],
+  },
+];
+const searchQueries = [
+  "golden hour bunker splash",
+  "junior golfer chipping practice green",
+  "\"wedge sole\" macro grind",
+  "site:pinterest.com golf workshop bench",
+  "parent and child golf lesson",
+  "premium golf wedge flat lay",
+  "golf glove close up dew",
+];
+const imagePrompt =
+  "Photo of a golf practice green at golden hour, a generic adult golfer in a navy polo chipping with a wedge, low angle, shallow depth of field, warm natural light, no text, no logos.";
+const userTextOf = (body) => {
+  const c = body.messages?.[0]?.content;
+  return typeof c === "string" ? c : (c ?? []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+};
+
 // ---------------------------------------------------------------- assistant (streaming, tools)
 // A tiny script that plays the assistant: it answers from the last message, calls tools for a few phrases and
 // turns tool results into replies, so the tests can check what reaches the user.
@@ -175,6 +206,8 @@ export function start({ port = 0 } = {}) {
   let delayMs = 0;
   // Test control: when set, every /v1/messages call fails with this status and Anthropic-style error body.
   let failWith = null;
+  // Test control: when set, only the clarifying check fails (the planner still answers).
+  let failIntake = false;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -189,12 +222,17 @@ export function start({ port = 0 } = {}) {
         requests.length = 0;
         delayMs = 0;
         failWith = null;
+        failIntake = false;
         return send(200, { ok: true });
       }
       // Test control: slow responses down so the UI's in-progress state can be observed.
       if (url.pathname === "/__delay") {
         delayMs = Number(url.searchParams.get("ms") ?? 0) || 0;
         return send(200, { delayMs });
+      }
+      if (url.pathname === "/__failIntake") {
+        failIntake = url.searchParams.get("on") !== "0";
+        return send(200, { failIntake });
       }
       if (url.pathname === "/__fail") {
         failWith = {
@@ -232,7 +270,23 @@ export function start({ port = 0 } = {}) {
       const props = body.output_config?.format?.schema?.properties ?? {};
       let out;
       let usage;
-      if ("verdict" in props) {
+      const helperUsage = { input_tokens: 1800, output_tokens: 160, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      if ("ready" in props && failIntake) {
+        return send(500, { type: "error", error: { type: "api_error", message: "Internal server error" } });
+      }
+      if ("ready" in props) {
+        // Ask only when the idea says the team isn't sure yet, and never again once questions were asked.
+        const text = userTextOf(body);
+        const asked = /CLARIFICATIONS|QUESTIONS ALREADY ASKED/.test(text);
+        out = !asked && /not sure/i.test(text) ? { ready: false, questions: intakeQuestions } : { ready: true, questions: [] };
+        usage = helperUsage;
+      } else if ("queries" in props) {
+        out = { queries: searchQueries };
+        usage = helperUsage;
+      } else if ("prompt" in props) {
+        out = { prompt: imagePrompt };
+        usage = helperUsage;
+      } else if ("verdict" in props) {
         out = brandCheck;
         usage = { input_tokens: 5120, output_tokens: 310, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else {
@@ -241,7 +295,7 @@ export function start({ port = 0 } = {}) {
         if ("locations" in props) out.locations = locations;
         if ("shot_list" in props) out.shot_list = shots;
         // Echo any user instruction into the concept so tests can see it reached the model.
-        const user = typeof body.messages?.[0]?.content === "string" ? body.messages[0].content : JSON.stringify(body.messages?.[0]?.content);
+        const user = userTextOf(body);
         const m = user.match(/instruction[^\n]*\n+([^\n]+)/i);
         if (m && out.concept) out.concept = { ...concept, tone_notes: `${concept.tone_notes} (Adjusted per: ${m[1].trim()})` };
         const n = Object.keys(out).length;

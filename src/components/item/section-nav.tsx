@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 export const SECTION_LINKS = [
+  { id: "references", label: "References" },
   { id: "concept", label: "Concept" },
   { id: "locations", label: "Locations" },
   { id: "shot-list", label: "Shot list" },

@@ -5,7 +5,7 @@ const ID = "8b5b2b8e-1d4f-4c3a-9e1a-2f0f8c5d7a11";
 
 describe("tool input schemas", () => {
   it("keeps read and write tools apart, with no delete tools", () => {
-    expect(READ_TOOLS).toEqual(["get_performance", "list_items", "get_item", "list_calendar", "get_brand_vision"]);
+    expect(READ_TOOLS).toEqual(["get_performance", "list_items", "get_item", "list_calendar", "get_brand_vision", "list_item_photos"]);
     expect(WRITE_TOOLS).toEqual(["create_item", "update_item", "create_calendar_entry", "update_calendar_entry", "generate_item_plan"]);
     expect(READ_TOOLS.some(isWriteTool)).toBe(false);
     expect(WRITE_TOOLS.some(isReadTool)).toBe(false);
@@ -39,6 +39,24 @@ describe("tool input schemas", () => {
     expect(parseToolInput("update_item", { id: ID, shoot_date: null })).toMatchObject({ ok: true, input: { shoot_date: null } });
     expect(parseToolInput("update_calendar_entry", { id: ID, status: "Live" }).ok).toBe(true);
     expect(parseToolInput("update_item", { id: ID, status: "Archived" }).ok).toBe(false);
+  });
+
+  it("accepts brief fields on create and partial brief updates with null to clear", () => {
+    expect(
+      parseToolInput("create_item", {
+        title: "Junior film",
+        category: "Commercial",
+        product_line: "Junior Sets",
+        brief: { goal: "More fitting quizzes", audience: "Parents" },
+      }),
+    ).toMatchObject({ ok: true, input: { brief: { goal: "More fitting quizzes", audience: "Parents" } } });
+    expect(parseToolInput("update_item", { id: ID, brief: { tone: null, talent: "Two juniors" } })).toMatchObject({
+      ok: true,
+      input: { brief: { tone: null, talent: "Two juniors" } },
+    });
+    expect(parseToolInput("update_item", { id: ID, brief: { budget_usd: 5 } }).ok).toBe(false);
+    expect(parseToolInput("list_item_photos", { item_id: ID }).ok).toBe(true);
+    expect(parseToolInput("list_item_photos", {}).ok).toBe(false);
   });
 
   it("only allows known plan sections", () => {

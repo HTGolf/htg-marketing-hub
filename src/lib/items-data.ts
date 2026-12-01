@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { newItemSchema } from "@/lib/ai/schemas";
+import { BRIEF_FIELD_MAX, cleanBrief, mergeBrief, type Brief } from "@/lib/brief";
 import { isValidIsoDate } from "@/lib/calendar";
 import { CATEGORIES, PRODUCT_LINES, STATUSES } from "@/lib/constants";
 import type { ServerSupabase } from "@/lib/supabase/server";
@@ -11,6 +12,24 @@ import type { ServerSupabase } from "@/lib/supabase/server";
 const blankToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
 const optionalText = z.string().nullable().optional().transform((v) => (v === undefined ? undefined : blankToNull(v)));
+
+const briefField = z.string().max(BRIEF_FIELD_MAX, "Keep each brief field under 1,000 characters").nullable().optional();
+/** A partial brief update: keys left out keep their value, null or "" clears one. Clarifications are not editable here. */
+export const briefPatchSchema = z
+  .object({
+    goal: briefField,
+    audience: briefField,
+    key_message: briefField,
+    tone: briefField,
+    must_include: briefField,
+    must_avoid: briefField,
+    placements: briefField,
+    format: briefField,
+    talent: briefField,
+    constraints: briefField,
+    notes: briefField,
+  })
+  .strict();
 
 /** A partial update to an item's plain fields. Omitted keys are left alone; null or "" clears an optional field. */
 export const itemPatchSchema = z
@@ -23,6 +42,7 @@ export const itemPatchSchema = z
     shoot_date: optionalText.refine((v) => v == null || isValidIsoDate(v), { message: "Shoot date must be a real date" }),
     shoot_location: optionalText,
     deliverables: optionalText,
+    brief: briefPatchSchema.optional(),
   })
   .strict();
 
@@ -52,7 +72,11 @@ export async function insertItem(supabase: ServerSupabase, input: unknown): Prom
   if (parsed.data.shoot_date && !isValidIsoDate(parsed.data.shoot_date)) {
     return { ok: false, error: "Shoot date must be a real date" };
   }
-  const { data, error } = await supabase.from("marketing_items").insert(parsed.data).select("id").single();
+  const { brief, ...fields } = parsed.data;
+  const cleaned = cleanBrief(brief as Brief | null | undefined);
+  // The brief column comes with migration 0004; leave it out entirely when there is nothing to store.
+  const row = cleaned ? { ...fields, brief: cleaned } : fields;
+  const { data, error } = await supabase.from("marketing_items").insert(row).select("id").single();
   if (error || !data) return { ok: false, error: error?.message ?? "Save failed" };
   return { ok: true, id: String(data.id) };
 }
@@ -62,7 +86,14 @@ export async function updateItem(supabase: ServerSupabase, id: string, input: un
   if (!z.guid().safeParse(id).success) return { ok: false, error: "Unknown item" };
   const parsed = itemPatchSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+  const { brief: briefPatch, ...rest } = parsed.data;
+  const patch: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+  if (briefPatch && Object.keys(briefPatch).length > 0) {
+    const { data: current, error: readError } = await supabase.from("marketing_items").select("brief").eq("id", id).maybeSingle();
+    if (readError) return { ok: false, error: readError.message };
+    if (!current) return { ok: false, error: "Item not found" };
+    patch.brief = mergeBrief((current as { brief?: Brief | null }).brief, briefPatch);
+  }
   if (Object.keys(patch).length === 0) return { ok: false, error: "Nothing to change" };
   const { data, error } = await supabase.from("marketing_items").update(patch).eq("id", id).select("id");
   if (error) return { ok: false, error: error.message };

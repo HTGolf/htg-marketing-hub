@@ -69,8 +69,12 @@ function checkouts(search) {
   return nodes;
 }
 
-/** `variant: "refunds"` serves shopDayRefunds instead of the normal days. */
-export function start({ port = 0, variant = "normal" } = {}) {
+/**
+ * `deny` lists root fields refused with ACCESS_DENIED (as Shopify does for a missing scope or protected customer
+ * data access); `scopes` is what currentAppInstallation.accessScopes reports.
+ * `variant: "refunds"` serves shopDayRefunds instead of the normal days.
+ */
+export function start({ port = 0, deny = [], scopes = ["read_reports", "read_orders"], variant = "normal" } = {}) {
   const shopDay = variant === "refunds" ? shopDayRefunds : normalDay;
   const requests = [];
   const tokens = new Set();
@@ -109,14 +113,25 @@ export function start({ port = 0, variant = "normal" } = {}) {
         const q = body.query ?? "";
         const v = body.variables ?? {};
         const data = {};
+        const errors = [];
+        const refuse = (field) => {
+          errors.push({ message: `Access denied for ${field} field.`, extensions: { code: "ACCESS_DENIED" }, path: [field] });
+          return null;
+        };
+        if (/currentAppInstallation/.test(q)) {
+          data.currentAppInstallation = { accessScopes: scopes.map((handle) => ({ handle })) };
+        }
         if (/shop\s*\{\s*currencyCode/.test(q)) data.shop = { currencyCode: "USD" };
         if (/shop\s*\{\s*name/.test(q)) data.shop = { name: "HTG e2e store" };
-        if (/sales:\s*shopifyqlQuery/.test(q)) data.sales = shopifyql(v.sales, shopDay);
-        if (/sessions:\s*shopifyqlQuery/.test(q)) data.sessions = shopifyql(v.sessions, shopDay);
+        const reports = deny.includes("shopifyqlQuery");
+        if (/sales:\s*shopifyqlQuery/.test(q)) data.sales = reports ? refuse("sales") : shopifyql(v.sales, shopDay);
+        if (/sessions:\s*shopifyqlQuery/.test(q)) data.sessions = reports ? refuse("sessions") : shopifyql(v.sessions, shopDay);
         if (/abandonedCheckouts\(/.test(q)) {
-          data.abandonedCheckouts = { nodes: checkouts(v.query), pageInfo: { hasNextPage: false, endCursor: null } };
+          data.abandonedCheckouts = deny.includes("abandonedCheckouts")
+            ? refuse("abandonedCheckouts")
+            : { nodes: checkouts(v.query), pageInfo: { hasNextPage: false, endCursor: null } };
         }
-        return send(200, { data, extensions: { version: gql[1] } });
+        return send(200, { data, ...(errors.length ? { errors } : {}), extensions: { version: gql[1] } });
       }
       return send(404, { errors: "Not Found" });
     });
