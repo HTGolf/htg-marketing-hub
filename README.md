@@ -34,6 +34,9 @@ Environment variables (never commit real values):
 | `SHOPIFY_ADMIN_TOKEN` | Optional, instead of the client ID and secret: an Admin API token from an older custom app made in the store admin |
 | `META_ACCESS_TOKEN` | Optional. A Meta system user token with `ads_read`, see below |
 | `META_AD_ACCOUNT_ID` | Optional. The ad account number (with or without `act_`) |
+| `HIGGSFIELD_API_KEY`, `HIGGSFIELD_API_SECRET` | Optional. The image generator's API key ID and secret, for "Generate an example" in References, see [Example images](#example-images-higgsfield) |
+| `HIGGSFIELD_API_BASE_URL` | Optional. Defaults to `https://api.higgsfield.ai` |
+| `HIGGSFIELD_IMAGE_ENDPOINT`, `HIGGSFIELD_AUTH_STYLE`, `HIGGSFIELD_PRICE_USD`, `HIGGSFIELD_RESULT_HOSTS` | Optional tuning, see [Example images](#example-images-higgsfield). Leave unset normally |
 | `METRICS_TIME_ZONE` | Optional. The day boundary for sales and ads numbers. Defaults to `America/Los_Angeles` |
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 
@@ -69,6 +72,84 @@ Team members set their own passwords through an emailed link. There is no sign-u
    the same confirmation whether or not the email exists.
 
 Expired or already-used links redirect to `/login` with a message asking for a new one.
+
+## Brief and clarifying questions
+
+The New item form needs only a title, category, product line and idea. Under it, **The brief** is an optional group:
+goal, audience, key message, tone and feel, must include, must avoid, where it will run, length or format,
+talent, budget or constraints, and anything else. Placeholders change with the category and product line. A
+strength meter (Minimal, Good, In depth) shows how much the planner has to go on; it never blocks saving. In
+depth means seven or more fields including the goal, the audience and the key message. The brief is stored in
+`marketing_items.brief` (jsonb), shown at the top of the item page (Edit brief to change it) and printed in the
+PDF.
+
+Before Generate (and Regenerate all) a quick check on the cheapest model asks up to four clarifying questions,
+with suggested answers, when something that would change the plan is missing. "Use my answers and generate" saves
+the answers to the brief; "Skip and generate anyway" saves the questions as skipped so they are not asked again.
+The check never blocks generation: if it errors or the spend cap refuses it, generation goes ahead. It costs
+about a cent or less and is logged in `ai_usage` as `intake`. The Creative Director gets the brief and the
+answers with every request. The Assistant can set brief fields when it proposes creating or editing an item.
+
+## References and example photos
+
+Each item has a **References** section for photos of the look the team wants: drag and drop or choose files
+(JPG, PNG or WebP, up to 8 MB each, 12 per item), then give each a caption and a tag (Look and feel, Location,
+Talent and wardrobe, Product, Shot idea). Click a photo to see it larger. Only the person who uploaded a photo can
+delete it.
+
+- **Storage**: a private Supabase Storage bucket, `item-photos`, read through signed links that expire after 15
+  minutes. The browser uploads straight to the bucket with a one-time signed upload link (so large photos are not
+  limited by Vercel's request size), then the server downloads the file, checks its real type from its bytes and
+  its size, and deletes it if it is not a JPG, PNG or WebP. SVG is never accepted. File names are never used:
+  each file is stored as `<item id>/<random id>.<ext>`. Only signed-in team members can read or write.
+- **Planning**: the Creative Director sees up to six photos (the newest of each tag first), scaled down to
+  1024 px on the long edge, as visual direction. A photo is about 900 to 1,400 input tokens, so six add roughly 1.5
+  cents to a generation at the planner's current input price (about 3 cents with the deeper model).
+- **Find more on Google** asks the cheapest model for six image-search ideas from the item, brief and captions
+  and shows them as chips. Each chip opens Google Images in a new tab; the app itself never searches or fetches
+  anything from Google, and there is no "paste an image URL" option.
+- **Generate an example** drafts an image prompt from the item (editable, and optionally borrowing direction from
+  one photo), then asks the image generator for a picture. It is saved to the bucket and badged "AI example".
+  Prompts describe people only in general terms, never by name (junior content involves real children).
+
+**Setup:** run `supabase/migrations/0004_brief_and_photos.sql` in the Supabase SQL editor (safe to run again). It
+adds `marketing_items.brief`, the `item_photos` table with row level security for signed-in users, the private
+`item-photos` bucket (8 MB, JPG/PNG/WebP only) and its storage policies. Until it is run, the brief can't be saved
+and References says it is not set up yet. Storage files of items deleted directly in the database are not
+removed automatically; delete them in Storage if needed.
+
+### Example images (Higgsfield)
+
+"Generate an example" uses Higgsfield's API. It is billed separately from any Higgsfield subscription, from a
+prepaid balance on the API platform. Without its keys, the button is disabled with a note saying what to add, and
+Settings, Connections shows the image generator as Not connected.
+
+1. Open the Higgsfield API console and sign in (the [authentication docs](https://docs.higgsfield.ai) link to it;
+   Higgsfield's pages name it both console.higgsfield.ai and open.higgsfield.ai).
+2. Add balance (pay as you go; the minimum top-up is $5).
+3. Create an API key. You get a key ID and a secret; the secret is shown once.
+4. In Vercel, **Settings**, **Environment Variables**, add `HIGGSFIELD_API_KEY` (the key ID) and
+   `HIGGSFIELD_API_SECRET` (the secret) for Production (and Preview if you use it).
+5. **Deployments**, open the latest one, **⋯**, **Redeploy**. Settings, Connections should then say Connected.
+
+How it works: the server submits the prompt to `POST /z-image/turbo` (Z-Image Turbo, 1k resolution, prompt
+enhancement off, the cheapest documented text-to-image model) with `Authorization: Key <id>:<secret>`, and the
+browser polls every 3 seconds while the server checks `GET /requests/<id>/status`. When the image is ready the
+server downloads it (only over https from a `higgsfield.ai` host, following at most three redirects, and only if
+the bytes are a real JPG, PNG or WebP) and stores it in the bucket. A job that has not finished after 10 minutes is
+marked failed.
+
+Cost and the spend cap: before submitting, the server asks Higgsfield's `/estimate` endpoint for the price (falling
+back to `HIGGSFIELD_PRICE_USD`, default $0.10, when the estimate is unavailable) and refuses if it would take the
+month over the cap. The estimate is recorded in `ai_usage` as `image_example` and set back to $0 if the job fails
+or is moderated (Higgsfield does not charge for those). Higgsfield does not publish a per-image price, so check the
+real charges in its console after the first few images and set `HIGGSFIELD_PRICE_USD` if the estimate is off.
+The prompt itself is written by the cheapest Claude model and logged as `image_prompt`.
+
+Optional settings, only if Higgsfield's API differs from its current docs: `HIGGSFIELD_IMAGE_ENDPOINT` (another
+model path, e.g. `higgsfield-ai/soul/standard`), `HIGGSFIELD_AUTH_STYLE=legacy` (send `hf-api-key` and `hf-secret`
+headers instead), `HIGGSFIELD_API_BASE_URL`, and `HIGGSFIELD_RESULT_HOSTS` (extra image hosts to download from,
+comma separated, e.g. a CDN domain shown in an error).
 
 ## Assistant
 
@@ -200,13 +281,16 @@ the parts of Supabase Auth and PostgREST the app uses (in-memory data, seeded wi
 migration and a generated test user) and `e2e/mock-claude.mjs` imitates the Anthropic Messages API.
 `e2e/mock-shopify.mjs` and `e2e/mock-meta.mjs` imitate the Shopify Admin API (client credentials token, ShopifyQL
 reports, abandoned checkouts) and the Meta Graph API (insights, creative), serving the fixed made-up data in
-`e2e/metrics-fixture.mjs`; the tests work out the expected totals from that fixture. The app reaches the mocks only
-through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-`ANTHROPIC_API_KEY`, the SDK's `ANTHROPIC_BASE_URL`, `SHOPIFY_API_BASE_URL`, `META_API_BASE_URL`); there is no test
-mode in `src/`. Three app servers run from one build: fully connected, nothing connected, and Meta failing.
+`e2e/metrics-fixture.mjs`; the tests work out the expected totals from that fixture. `e2e/mock-supabase.mjs` also
+imitates Supabase Storage (signed upload and download links, the private photo bucket's size and type limits) and
+`e2e/mock-higgsfield.mjs` imitates the image generator (submit, status polling, estimate, a generated PNG). The app
+reaches the mocks only through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`ANTHROPIC_API_KEY`, the SDK's `ANTHROPIC_BASE_URL`, `SHOPIFY_API_BASE_URL`, `META_API_BASE_URL`,
+`HIGGSFIELD_API_BASE_URL`); there is no test mode in `src/`. Four app servers run from one build: fully connected,
+nothing connected, Meta failing, and a Shopify app missing a scope.
 
 `e2e/run.mjs` picks free ports, generates a throwaway email and password, runs `next build` against the mocks,
-starts the app, then runs `e2e/app.test.mjs` and `e2e/assistant.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
+starts the app, then runs `e2e/app.test.mjs`, `e2e/assistant.test.mjs` and `e2e/references.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing
 is off). It covers login redirect and errors, sign in/out, item creation, generation (all and per section),
 shot list edits, status, PDF export, brand edit, settings cap and spend-cap refusal, and the Home performance
 numbers (totals, deltas, top ad, ranges, not connected, one source failing, Settings connections). Full-page
@@ -217,6 +301,12 @@ scratchpad `shots/` folder). The build overwrites `.next`, so run `npm run build
 against the fixture, approve creates a calendar entry, decline and skip change nothing, a second approval is
 refused, another user cannot read or approve a chat (the mock enforces owner-only rows for the assistant tables
 and a second throwaway user is generated), Stop, delete with confirm, and the spend cap. Its screenshots are
-`assistant-*.png` (phone shots show the viewport scrolled to the latest message). Set `E2E_FILES` to a
+`assistant-*.png` (phone shots show the viewport scrolled to the latest message).
+
+`e2e/references.test.mjs` covers the brief and References: minimal and in-depth new items, clarifying questions
+answered, skipped, and the check failing without blocking generation, uploads with captions and tags, SVG and
+disguised files refused, lightbox and delete, the photos reaching the planner, Google chips (links, new tab,
+`noopener noreferrer`), an AI example generated, stored and badged, and the disabled state without image
+generator keys. Its screenshots are in `phase3/` at 1440 and 390 px. Set `E2E_FILES` to a
 comma-separated list of test files to run only some of them. The runner starts `next` directly and stops every
 server it started (also on Ctrl+C), so no `next-server` processes are left behind.
