@@ -1,4 +1,4 @@
-import { METRICS_TIME_ZONE, metricsToday, resolveRange } from "./range";
+import { METRICS_TIME_ZONE, fetchWindows, metricsToday, resolveRange } from "./range";
 import {
   SHOPIFY_API_VERSION,
   abandonedSearch,
@@ -13,6 +13,7 @@ import {
   type ShopifyCapability,
   tableRows,
   type CheckoutNode,
+  type DateWindow,
   type ShopifyAuth,
   type ShopifyqlTable,
 } from "./shopify-parse";
@@ -20,8 +21,8 @@ import { SourceError } from "./source-error";
 import type { ConnectionStatus, DateRange, ShopifyMetrics, SourceResult } from "./types";
 
 const TIMEOUT_MS = 10_000;
-/** 4 pages of 250: enough for a small store's abandoned checkouts over 180 days. */
-const MAX_CHECKOUT_PAGES = 4;
+/** 8 pages of 250 per window: enough for a small store's abandoned checkouts over two years. */
+const MAX_CHECKOUT_PAGES = 8;
 
 
 async function timedFetch(url: string, init: RequestInit, onError: (kind: "timeout" | "network") => string) {
@@ -171,17 +172,23 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   if (!cfg.ok) throw new SourceError("Shopify isn't connected.");
   const { baseUrl, auth } = cfg;
 
-  const reports = await withPermission(baseUrl, auth, "reports", () =>
-    graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(baseUrl, auth, REPORTS, {
-      sales: salesQuery(range),
-      sessions: sessionsQuery(range),
-    }),
+  // One request per window: the two periods, or one window when they touch.
+  const windows = fetchWindows(range);
+  const reads = await withPermission(baseUrl, auth, "reports", () =>
+    Promise.all(
+      windows.map((w) =>
+        graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(baseUrl, auth, REPORTS, {
+          sales: salesQuery(w),
+          sessions: sessionsQuery(w),
+        }),
+      ),
+    ),
   );
-  if (!reports.sales?.tableData || reports.sales.parseErrors?.length) {
-    if (reports.sales?.parseErrors?.length) console.error("[metrics] shopify sales report parse errors");
+  if (reads.some((r) => !r.sales?.tableData || r.sales.parseErrors?.length)) {
+    if (reads.some((r) => r.sales?.parseErrors?.length)) console.error("[metrics] shopify sales report parse errors");
     throw new SourceError(shopifyErrorMessage("graphql"));
   }
-  const sessionsOk = Boolean(reports.sessions?.tableData) && !reports.sessions?.parseErrors?.length;
+  const sessionsOk = reads.every((r) => Boolean(r.sessions?.tableData) && !r.sessions?.parseErrors?.length);
   if (!sessionsOk) console.error("[metrics] shopify sessions report unavailable");
 
   // Abandoned checkouts are read separately: if they fail, sales and visitors still show.
@@ -189,7 +196,9 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   let capped = false;
   let abandonedError: ShopifyMetrics["abandonedError"] = null;
   try {
-    ({ checkouts, capped } = await withPermission(baseUrl, auth, "checkouts", () => readCheckouts(baseUrl, auth, range)));
+    const parts = await withPermission(baseUrl, auth, "checkouts", () => Promise.all(windows.map((w) => readCheckouts(baseUrl, auth, w))));
+    checkouts = parts.flatMap((p) => p.checkouts);
+    capped = parts.some((p) => p.capped);
   } catch (e) {
     if (!(e instanceof SourceError)) throw e;
     abandonedError = {
@@ -200,13 +209,13 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
 
   const { current, previous } = buildShopDays(
     range,
-    tableRows(reports.sales.tableData),
-    sessionsOk ? tableRows(reports.sessions!.tableData) : null,
+    reads.flatMap((r) => tableRows(r.sales!.tableData)),
+    sessionsOk ? reads.flatMap((r) => tableRows(r.sessions!.tableData)) : null,
     checkouts,
     METRICS_TIME_ZONE,
   );
   return {
-    currency: reports.shop?.currencyCode || "USD",
+    currency: reads[0]?.shop?.currencyCode || "USD",
     current,
     previous,
     sessionsAvailable: sessionsOk,
@@ -215,14 +224,14 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   };
 }
 
-async function readCheckouts(baseUrl: string, auth: ShopifyAuth, range: DateRange) {
+async function readCheckouts(baseUrl: string, auth: ShopifyAuth, window: DateWindow) {
   const checkouts: CheckoutNode[] = [];
   let after: string | null = null;
   let capped = false;
   for (let page = 0; page < MAX_CHECKOUT_PAGES; page++) {
     const data: {
       abandonedCheckouts?: { nodes: CheckoutNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
-    } = await graphql(baseUrl, auth, CHECKOUTS, { query: abandonedSearch(range), after });
+    } = await graphql(baseUrl, auth, CHECKOUTS, { query: abandonedSearch(window), after });
     const conn = data.abandonedCheckouts;
     if (!conn) break;
     checkouts.push(...conn.nodes);
@@ -287,10 +296,10 @@ async function runShopifyCheck(baseUrl: string, auth: ShopifyAuth, domain: strin
   const today = resolveRange("today", metricsToday());
   const probes = await Promise.allSettled([
     withPermission(baseUrl, auth, "reports", async () => {
-      const r = await graphql<{ sales?: ReportResult }>(baseUrl, auth, PROBE_REPORTS, { sales: salesQuery(today) });
+      const r = await graphql<{ sales?: ReportResult }>(baseUrl, auth, PROBE_REPORTS, { sales: salesQuery({ since: today.start, until: today.end }) });
       if (!r.sales?.tableData || r.sales.parseErrors?.length) throw new SourceError(shopifyErrorMessage("graphql"));
     }),
-    withPermission(baseUrl, auth, "checkouts", () => graphql(baseUrl, auth, PROBE_CHECKOUTS, { query: abandonedSearch(today) })),
+    withPermission(baseUrl, auth, "checkouts", () => graphql(baseUrl, auth, PROBE_CHECKOUTS, { query: abandonedSearch({ since: today.start, until: today.end }) })),
   ]);
   const failures = probes.flatMap((p) => (p.status === "rejected" ? [p.reason] : []));
   if (!failures.length) return { ...base, status: "connected", detail: name };

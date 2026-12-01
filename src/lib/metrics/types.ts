@@ -1,19 +1,33 @@
 /** Shared shapes for the Shopify and Meta Ads connectors. Everything here is plain JSON (it is cached). */
 
-export type RangeKey = "today" | "7d" | "30d" | "90d";
+export type RangeKey = "today" | "7d" | "30d" | "90d" | "mtd" | "last-month" | "ytd";
+
+/** What the current period is compared with: the period just before, the same dates a year earlier, or nothing. */
+export type Comparison = "previous" | "year" | "none";
+
+/** How the trend chart groups days: daily up to about three months, weekly beyond. */
+export type Granularity = "day" | "week";
 
 export interface DateRange {
-  key: RangeKey;
+  /** Stable id of what was asked for: a preset key, or "YYYY-MM-DD_YYYY-MM-DD" for custom dates. */
+  key: string;
+  /** The preset, or null for custom dates. */
+  preset: RangeKey | null;
+  /** "30 days", "This month", "Nov 1 to Nov 30". */
+  label: string;
   /** Inclusive calendar dates (YYYY-MM-DD) in the metrics time zone. */
   start: string;
   end: string;
-  prevStart: string;
-  prevEnd: string;
+  compare: Comparison;
+  /** The comparison period; null when compare is "none". */
+  prevStart: string | null;
+  prevEnd: string | null;
   days: number;
-  /** True when the current period is still running (Today), so comparisons stay neutral. */
+  /** True when the current period is still running (it includes today), so comparisons stay neutral. */
   partial: boolean;
-  /** One-or-two word baseline for deltas: "yesterday", "prior 7d". */
+  /** A few words for deltas: "yesterday", "prior 7d", "last year"; empty with no comparison. */
   baseline: string;
+  granularity: Granularity;
 }
 
 /** What every connector returns. `missing` lists env var names only, never values. */

@@ -11,6 +11,7 @@ import {
   type InsightRow,
 } from "./meta-parse";
 import { summarizeMeta } from "./calc";
+import { fetchWindows } from "./range";
 import { SourceError } from "./source-error";
 import type { ConnectionStatus, DateRange, MetaMetrics, SourceResult } from "./types";
 
@@ -63,14 +64,19 @@ export async function fetchMetaMetrics(range: DateRange): Promise<MetaMetrics> {
   const { baseUrl, token, accountId } = cfg;
   const account = `act_${accountId}`;
 
-  const [daily, ads] = await Promise.all([
-    allPages<InsightRow>(baseUrl, token, `${account}/insights`, {
-      level: "account",
-      fields: DAILY_FIELDS,
-      time_range: JSON.stringify({ since: range.prevStart, until: range.end }),
-      time_increment: "1",
-      limit: "200",
-    }),
+  // Daily rows per window (one when the periods touch); ad-level totals for the current period only.
+  const [dailyParts, ads] = await Promise.all([
+    Promise.all(
+      fetchWindows(range).map((w) =>
+        allPages<InsightRow>(baseUrl, token, `${account}/insights`, {
+          level: "account",
+          fields: DAILY_FIELDS,
+          time_range: JSON.stringify({ since: w.since, until: w.until }),
+          time_increment: "1",
+          limit: "200",
+        }),
+      ),
+    ),
     allPages<InsightRow>(baseUrl, token, `${account}/insights`, {
       level: "ad",
       fields: AD_FIELDS,
@@ -78,6 +84,7 @@ export async function fetchMetaMetrics(range: DateRange): Promise<MetaMetrics> {
       limit: "200",
     }),
   ]);
+  const daily = dailyParts.flat();
 
   const { current, previous } = buildMetaDays(range, daily);
   const minSpend = minSpendFor(summarizeMeta(current).spend);

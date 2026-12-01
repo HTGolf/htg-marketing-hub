@@ -1,7 +1,8 @@
 /**
- * Cached entry points for the Home page. Each source is cached for 10 minutes per date range and per account
- * (so a different store or ad account never reads another's numbers). Failures are not cached: the loaders
- * throw, unstable_cache stores nothing, and the next visit tries again.
+ * Cached entry points for the Home page. Each source is cached for 10 minutes per date range (its exact dates
+ * and comparison period are part of the key) and per account (so a different store or ad account never reads
+ * another's numbers). Failures are not cached: the loaders throw, unstable_cache stores nothing, and the next
+ * visit tries again.
  */
 import { unstable_cache } from "next/cache";
 import { fetchMetaMetrics, metaResult } from "./meta";
@@ -18,7 +19,7 @@ const cachedShopify = unstable_cache(
     void account;
     return { data: await fetchShopifyMetrics(range), fetchedAt: new Date().toISOString() };
   },
-  ["metrics-shopify-v2"],
+  ["metrics-shopify-v3"],
   { revalidate: METRICS_CACHE_SECONDS, tags: ["metrics"] },
 );
 
@@ -27,7 +28,7 @@ const cachedMeta = unstable_cache(
     void account;
     return { data: await fetchMetaMetrics(range), fetchedAt: new Date().toISOString() };
   },
-  ["metrics-meta-v1"],
+  ["metrics-meta-v2"],
   { revalidate: METRICS_CACHE_SECONDS, tags: ["metrics"] },
 );
 
