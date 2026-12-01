@@ -266,9 +266,13 @@ export function start({ port = 0, deny = [], scopes = ["read_reports", "read_ord
         const b = JSON.parse(raw || "{}");
         const s = seoStore();
         const r = s[b.kind][b.handle];
-        if (b.field === "seo_title") r.seo ? (r.seo.title = b.value) : (r.meta.title_tag = b.value);
-        else if (b.field === "seo_description") r.seo ? (r.seo.description = b.value) : (r.meta.description_tag = b.value);
-        else if (b.field === "image_alt") {
+        if (b.field === "seo_title") {
+          if (r.seo) r.seo.title = b.value;
+          else r.meta.title_tag = b.value;
+        } else if (b.field === "seo_description") {
+          if (r.seo) r.seo.description = b.value;
+          else r.meta.description_tag = b.value;
+        } else if (b.field === "image_alt") {
           const m = r.media?.find((x) => x.id === b.imageId);
           if (m) m.alt = b.value;
           else if (r.image) r.image.altText = b.value;
