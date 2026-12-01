@@ -88,6 +88,7 @@ export function Opportunities({
                   data-kind={o.kind}
                   data-query={o.query ?? ""}
                   data-path={o.path ?? ""}
+                  data-issue={o.issueCode ?? ""}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -134,12 +135,12 @@ export function Opportunities({
                     ) : null}
                   </div>
                   {fixes.length ? (
-                    <div className="flex shrink-0 flex-row flex-wrap items-start gap-1.5 sm:flex-col sm:items-end">
+                    <div className="flex shrink-0 flex-row flex-wrap items-start gap-1.5 sm:w-40 sm:flex-col sm:items-stretch">
                       {fixes.map((f) => (
                         <button
                           key={f.field}
                           type="button"
-                          className="btn-secondary btn-sm"
+                          className="btn-secondary btn-sm justify-center"
                           data-testid="opp-fix"
                           data-field={f.field}
                           aria-label={`${FIELD_LABELS[f.field]} for ${o.path}${o.query ? `, keyword ${o.query}` : ""}`}

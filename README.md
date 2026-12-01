@@ -253,7 +253,8 @@ the request are separate lookups, so a host that changes its DNS answer in betwe
 
 Under the site checks, **Fix list** turns the latest finished audit into one row per problem and page, most
 important first (priority, page, problem, how to fix). **Download fix list** gives it as a printable page (light,
-with a print stylesheet: use the browser's Print, Save as PDF) or as a CSV spreadsheet. Findings the storefront
+with a print stylesheet: use the browser's Print, Save as PDF) or as a CSV spreadsheet. Both also list the
+[keyword opportunities](#keyword-opportunities) from Search Console (last 28 days, marked "Keyword"), when there are any. Findings the storefront
 password causes are listed apart under **Expected until launch: no action needed**.
 
 - **Tick off** a row when it is done. Ticks are saved per site, by issue and page, for the whole team. The next audit
@@ -269,14 +270,15 @@ password causes are listed apart under **Expected until launch: no action needed
   retry changes the store once. Every change is recorded in `seo_fix_changes` (who, when, the Shopify id, field, old
   and new value, applied or failed with Shopify's reason) and shown under **Changes made from the hub**. **Undo** asks first,
   only restores the old value when the live value is still the one the hub wrote, and is recorded too.
-- **Draft with AI** writes a proposal with AI, only when pressed: the lightest model, under the spend cap, logged in
+- **Draft with AI** writes a proposal with AI, only when pressed (opened from a keyword opportunity, the panel shows
+  the target keyword and the draft aims for it; the keyword is a Google search query, so it is passed as data too): the lightest model, under the spend cap, logged in
   `ai_usage` as `seo_fix_draft`. The store's own text is passed as data, never as instructions. Drafts are saved
   (`seo_fix_drafts`) and reused until the page's content changes; **Draft again** asks for a new one. **Draft all (N)**
   drafts up to 10 visible rows without a saved draft, after a confirmation that says how many. There is no bulk
   approve: every change is approved one at a time.
 
 Writes happen only from the Approve and Undo route handlers, never on page load, from the cron or from the agents.
-Opening `/seo` reads which scopes the Shopify app has (cached for a minute) and nothing else from the store.
+Opening `/seo` or `/seo/search` reads which scopes the Shopify app has (cached for a minute) and nothing else from the store.
 
 **Setup:** run `supabase/migrations/0010_seo_fixes.sql` (safe to run again). Until it is run, the fix list and its
 downloads still work, and ticking, Fix and Draft say to run it. The Shopify app also needs write scopes (see
@@ -288,19 +290,47 @@ refuses to write.
 **Google search results** reads Google Search Console with a service account (see
 [Google Search Console](#google-search-console)): clicks, impressions, click-through rate and average position for 7,
 28 or 90 days (`?range=7d|28d|90d`, default 28) against the same number of days before, a daily clicks and impressions
-chart, and the top 25 queries and pages. Ranges end three days ago because Search Console's final numbers lag. Numbers
+chart, the top 25 queries and pages, and **Opportunities** (below). Ranges end three days ago because Search Console's final numbers lag. Numbers
 are cached for an hour; **Refresh** fetches them again. Before launch Google usually has no data, and the page says so
 plainly. The hub never scrapes Google. **AI search readiness** repeats
 the audit's AI checks. **Tracked questions** is a list of questions shoppers might ask an AI assistant; the team asks
 them by hand now and then and logs the date, engine, whether HTG was mentioned and notes. Nothing queries AI engines.
 
+### Keyword opportunities
+
+Under the top queries and pages, **Opportunities** lists what could be improved, from plain rules over the Search
+Console numbers for the selected range and the latest audit. No AI is involved, and the list costs nothing.
+
+- **Close to the top**: a query at an average position of about 4 to 20 with at least 50 impressions. Already on page
+  one or two; a better title, description and page content can move it into the top three.
+- **Few clicks for its position**: a query or page with at least 100 impressions, within the first 20 positions, whose
+  click-through rate is under half of what is typical for its position. "Typical" is one rough rule of thumb kept in
+  `EXPECTED_CTR_BY_POSITION` (`src/lib/seo/opportunities.ts`): 28%, 15%, 10%, 7%, 5%, 4%, 3%, 2.5%, 2%, 1.8% for
+  positions 1 to 10 and 1% for 11 to 20. Published studies disagree widely and rich results, ads and brand searches move
+  it a lot; it only flags listings far below the usual.
+- **Title or description problem**: a page Google showed whose latest audit found a missing, duplicate, too long or too
+  short title or meta description.
+
+All thresholds are in `OPPORTUNITY_RULES` in the same file. Each row says why it is listed and what would help, with
+clicks, impressions, CTR and position. A query is matched to the page Google showed it with most (a query and page
+Search Analytics request); Search Console reports the live domain, so pages are matched to the audited site by path
+(Shopify handles are the same on the `.myshopify.com` address). Rows on a product, collection, page or blog post get
+**Fix title** / **Fix description**: the same Fix panel as the fix list, read live from Shopify, with the query shown as
+the target keyword and passed to **Draft with AI** only when pressed. Nothing changes without Approve, and the same
+scopes apply. Rows on other pages (the home page, for example) or queries without a known page keep their
+instructions and are on the downloadable fix list. Before launch Google has almost no data, so the list says that
+opportunities appear once it does, and points to the audit-based fix list, which works today.
+
 ### Google search results
 
 What happens: the server signs a short JWT with the service account's private key (RS256, scope
 `webmasters.readonly`), swaps it for an access token at `oauth2.googleapis.com/token` (kept in memory until five minutes
-before it expires), checks the property with the Search Console `sites` API, then runs three Search Analytics queries
-(daily totals for both periods, top queries, top pages). No Google library and no AI is involved. Code:
-`src/lib/seo/gsc-auth.ts`, `gsc-data.ts`, `gsc-errors.ts`, `search-console.ts` and `search-console-load.ts`.
+before it expires), checks the property with the Search Console `sites` API, then runs four Search Analytics queries
+(daily totals for both periods; the top 250 queries and top 250 pages, of which the tables show 25; and up to 1,000
+query and page pairs for the opportunities). Search Analytics allows grouping by several dimensions at once and up to
+25,000 rows per request (developers.google.com/webmaster-tools/v1/searchanalytics/query). No Google library and no AI is involved. Code:
+`src/lib/seo/gsc-auth.ts`, `gsc-data.ts`, `gsc-errors.ts`, `search-console.ts` and `search-console-load.ts`; the
+opportunity rules are `opportunities.ts` and `opportunities-load.ts`.
 
 Every setup problem shows as one panel with the next step: a missing variable (named), a key that can't be read, a key
 Google rejects (deleted or replaced), the Search Console API not enabled, the service account not added to the
@@ -701,8 +731,8 @@ Search Console property. One-time setup, about ten minutes:
 
 Open SEO, Search and AI. "Connected" with numbers means it works. Before launch (store behind a password) expect
 "Connected. Google has no search data for this property yet": numbers appear a few days after pages are indexed.
-Limits: Google allows 1,200 Search Analytics queries a minute per site; one page view makes at most five calls, and
-results are cached for an hour.
+Limits: Google allows 1,200 Search Analytics queries a minute per site; one page view makes at most five calls (the
+property check and four queries), and results are cached for an hour.
 
 ## Deploy to Vercel
 
@@ -734,7 +764,10 @@ imitates Supabase Storage (signed upload and download links, the private photo b
 `e2e/mock-higgsfield.mjs` imitates the image generator (submit, status polling, estimate, a generated PNG). The app
 reaches the mocks only through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `ANTHROPIC_API_KEY`, the SDK's `ANTHROPIC_BASE_URL`, `SHOPIFY_API_BASE_URL`, `META_API_BASE_URL`,
-`HIGGSFIELD_API_BASE_URL`); there is no test mode in `src/`. App servers run from one build: fully connected,
+`HIGGSFIELD_API_BASE_URL`, and `GSC_API_BASE_URL`, which exists for the tests only and is never set in Vercel);
+there is no test mode in `src/`. `e2e/mock-google.mjs` imitates Google's token endpoint, `sites.get` and Search
+Analytics; the run generates a throwaway RSA key for its service account, and only the main app server is connected
+to it. App servers run from one build: fully connected,
 nothing connected, Meta failing, and a Shopify app missing a scope, plus a fifth with a refund-heavy Shopify store
 (`e2e/refunds.test.mjs`: negative sales days stay inside the chart, distinct ticks; before/after shots in `shots/hotfix/`).
 
@@ -793,6 +826,13 @@ no Fix buttons, server refuses); and the state before migration 0010. `e2e/mock-
 catalogue (products, a collection, a page, image files, one description carrying a prompt-injection line) with the
 SEO reads and mutations, checks write scopes, and has `/__seo/*` control endpoints to change a value behind the
 app's back. Screenshots are in `seo-fix/` at 1440 and 390 px.
+
+`e2e/seo-keywords.test.mjs` covers the keyword opportunities against `e2e/mock-google.mjs`: each rule with its reason
+and advice, mapping from the live domain to the audited site, a home page row without Fix, nothing written and no AI
+on page load; Fix opened from an opportunity (keyword shown, passed to the AI as data only on Draft, Approve and Undo);
+the opportunities on the CSV and the printable page; and the pre-launch empty state pointing to the fix list. Node
+runs the test files in name order, so `e2e/seo.test.mjs` starts by emptying the SEO audit and fix tables
+(`/__clear` on the mock Supabase).
 
 `e2e/agents.test.mjs` covers agents: the not-set-up state, the list, saving
 settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,

@@ -284,7 +284,7 @@ export function buildOpportunities(input: OpportunityInput): Opportunity[] {
           expectedCtr: null,
           issueCode: issue.code,
           why: `Google showed ${where.path} ${count(p.impressions)} times, and the latest audit found: ${issue.title.toLowerCase()}${note ? ` (${note})` : ""}.`,
-          help: `Give ${where.path} its own ${what} (titles about 50 to 60 characters, descriptions about 120 to 160) that says what the page offers.`,
+          help: `Give ${where.path} its own ${what} (${field === "seo_title" ? "about 50 to 60 characters" : "about 120 to 160 characters"}) that says what the page offers.`,
           fixes: fixesFor(where.pageUrl, origin ?? "", [field]),
         });
       }

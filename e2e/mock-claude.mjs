@@ -420,7 +420,10 @@ export function start({ port = 0 } = {}) {
             image_alts: [],
           };
         } else {
-          out = { proposed: `${name}: Fitted for Your Game | Harry Taylor Golf`, image_alts: [] };
+          // With a target keyword (a Fix opened from a keyword opportunity) the title leads with it.
+          const kw = /"target_keyword":"([^"]+)"/.exec(text)?.[1];
+          const lead = kw ? `${kw.replace(/\b\w/g, (c) => c.toUpperCase())}: ${name} Fitted for Your Game` : `${name}: Fitted for Your Game`;
+          out = { proposed: `${lead} | Harry Taylor Golf`, image_alts: [] };
         }
         usage = { input_tokens: 700, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("headline" in props) {

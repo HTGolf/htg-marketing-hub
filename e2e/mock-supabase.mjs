@@ -872,6 +872,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         missingTables.clear();
         return send(res, 200, { ok: true });
       }
+      // Test-only: /__clear?tables=seo_audits,seo_fix_ticks empties just those tables (a test file that needs a clean slate).
+      if (p === "/__clear" && req.method === "POST") {
+        const names = (url.searchParams.get("tables") ?? "").split(",").filter((n) => Array.isArray(db[n]));
+        for (const n of names) db[n] = [];
+        return send(res, 200, { ok: true, cleared: names });
+      }
       // Test-only: /__table?name=calendar_entries&missing=1 hides a table; missing=0 brings it back.
       if (p === "/__table" && req.method === "POST") {
         const name = url.searchParams.get("name");

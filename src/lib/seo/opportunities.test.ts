@@ -142,7 +142,7 @@ describe("title and description problems on pages Google shows", () => {
     expect(meta[0].why).toBe("Google showed /products/junior-set 400 times, and the latest audit found: pages without a title.");
     expect(meta[0].fixes).toEqual([{ field: "seo_title", resource: { type: "product", handle: "junior-set" } }]);
     expect(meta[1].fixes.map((f) => f.field)).toEqual(["seo_description"]);
-    expect(meta[1].help).toMatch(/its own meta description/);
+    expect(meta[1].help).toBe("Give /pages/about its own meta description (about 120 to 160 characters) that says what the page offers.");
   });
 
   it("skips pages without impressions", () => {
