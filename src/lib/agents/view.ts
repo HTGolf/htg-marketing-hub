@@ -101,3 +101,10 @@ export function formatDuration(startedAt: string | null, finishedAt: string | nu
   const m = Math.floor(s / 60);
   return `${m}m ${s % 60}s`;
 }
+
+/** Run costs are often under a cent: "$0.42", "under $0.01", "$0.00". */
+export function formatCost(usd: number): string {
+  if (!Number.isFinite(usd) || usd <= 0) return "$0.00";
+  if (usd < 0.01) return "under $0.01";
+  return `$${usd.toFixed(2)}`;
+}
