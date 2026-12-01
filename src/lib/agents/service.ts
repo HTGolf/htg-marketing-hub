@@ -6,6 +6,7 @@ import { getSpendStatus } from "@/lib/ai/run";
 import { hashInput } from "@/lib/suggestions/hash";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { checkBudget } from "./budget";
+import { skipReason } from "./cron";
 import { AGENT_LIST, AGENTS, unavailableReason, type AgentId } from "./registry";
 import { advanceRun } from "./runner";
 import { isDue, teamDate } from "./schedule";
@@ -101,11 +102,7 @@ export async function runCron(db: ServerSupabase, opts: { now?: Date; deadline: 
       continue;
     }
     const hash = hashInput({ agent: agent.id, task: input.task, data: input.data });
-    const skipNote = input.nothingNote
-      ? input.nothingNote
-      : lastDone && lastDone.input_hash === hash
-        ? `Skipped, no changes since the last run (${teamDate(new Date(lastDone.created_at))}).`
-        : null;
+    const skipNote = skipReason(input, hash, lastDone);
     const base = { agent_id: agent.id, trigger: "schedule" as const, task: input.task, input_hash: hash, input: input.data, model: MODELS[agent.model].id };
     if (skipNote) {
       const run = await insertRun(db, { ...base, status: "skipped", note: skipNote, finished_at: now.toISOString() });

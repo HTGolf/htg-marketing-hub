@@ -13,10 +13,8 @@ import { logAiError, mapAiError } from "@/lib/ai/errors";
 import { MODELS } from "@/lib/ai/models";
 import { AiApiError, AiConfigError, getClient, getSpendStatus, recordUsage } from "@/lib/ai/run";
 import { SpendCapError } from "@/lib/ai/spend-cap";
-import { buildApiMessages } from "@/lib/assistant/history";
 import { todayLine } from "@/lib/assistant/prompt";
 import { proposeWrite, runReadTool } from "@/lib/assistant/tools";
-import type { StoredRow } from "@/lib/assistant/types";
 import { activityLabel } from "@/lib/assistant/view";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { checkBudget, checkRunLimits } from "./budget";
@@ -24,7 +22,8 @@ import { notify } from "./notify";
 import { AGENTS, unavailableReason, usageLabel, type AgentDefinition } from "./registry";
 import { agentSpendThisMonth, getRun, insertAction, insertStep, loadSettings, loadSteps, runUsage, saveRun } from "./store";
 import { LEASE_MS, canClaim, isTerminal, transition } from "./state";
-import { LAST_STEP_NOTE, NUDGE_NOTE, REPORT_TOOL, agentToolDefinitions, buildAgentSystem, parseAgentCall, proposedResult } from "./tools";
+import { toApiMessages } from "./messages";
+import { NUDGE_NOTE, REPORT_TOOL, agentToolDefinitions, buildAgentSystem, parseAgentCall, proposedResult } from "./tools";
 import type { Report, RunRow, StepRow } from "./types";
 
 const MAX_TOKENS_PER_STEP = 16000;
@@ -50,24 +49,6 @@ const textOf = (content: unknown[] | null) =>
     .map((b) => b.text)
     .join("\n\n")
     .trim();
-
-/** The step log as Claude API messages: the task is the user's turn, everything after it is one tool loop. */
-export function toApiMessages(steps: StepRow[], lastStep: boolean): Anthropic.MessageParam[] {
-  const rows = steps
-    .filter((s) => s.role !== "note")
-    .map((s) => ({ ...s, role: s.role === "task" ? "user" : s.role, status: s.role === "tool_result" ? "auto" : null }) as unknown as StoredRow);
-  const messages = buildApiMessages(rows, 10_000);
-  const last = messages[messages.length - 1];
-  const extra = lastStep ? LAST_STEP_NOTE : null;
-  if (last?.role === "assistant") {
-    // A run never resumes on the model's own turn (prefill is not allowed); ask for the report.
-    messages.push({ role: "user", content: [{ type: "text", text: extra ?? NUDGE_NOTE }] });
-  } else if (last && extra) {
-    const content = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : [...last.content];
-    messages[messages.length - 1] = { role: "user", content: [...(content as Anthropic.ContentBlockParam[]), { type: "text", text: extra }] };
-  }
-  return messages;
-}
 
 async function brandVision(db: ServerSupabase): Promise<string> {
   const { data, error } = await db.from("brand_vision").select("content").maybeSingle();
