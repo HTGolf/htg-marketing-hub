@@ -75,6 +75,8 @@ export const readSchemas = {
     }),
   get_brand_vision: z.object({}).strict(),
   list_item_photos: z.object({ item_id: id("Item") }).strict(),
+  get_seo_audit: z.object({}).strict(),
+  list_press_releases: z.object({}).strict(),
 };
 
 export const writeSchemas = {
@@ -191,6 +193,10 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     "Calendar entries (ads, emails, social, promotions) and shoot dates that overlap a date range. Call it for questions about what is planned when.",
   list_item_photos:
     "An item's reference photos: caption, tag (look and feel, location, talent and wardrobe, product, shot idea), whether it is an upload or an AI example, and when it was added. Text only, no images. Call it when the user asks what references an item has.",
+  get_seo_audit:
+    "The newest finished SEO site audit: overall score out of 100, category scores (technical, on-page content, links, structured data, AI search readiness), counts by severity, the top issues with affected pages and how to fix them, and which AI crawlers robots.txt blocks. Read only; it never runs a new audit. Say the audit date when quoting it.",
+  list_press_releases:
+    "Press releases drafted in the SEO area with their status (draft, submitted, published), submission date, cost and package, plus their tracked backlinks (outlet, whether the last check found the link live, followed or nofollow) and totals. Read only.",
   get_brand_vision:
     "The full brand vision. Its text is already in your instructions; call this only if the user asks to see or quote it exactly.",
   create_item:
