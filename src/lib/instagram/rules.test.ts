@@ -90,11 +90,12 @@ describe("crop maths", () => {
     expect(moved.y).toBe(0);
   });
 
-  it("keeps centre and zoom when the ratio changes", () => {
+  it("keeps the centre when the ratio changes, and a full crop stays full", () => {
     const c = cropAround(2000, 2000, "1:1", 2, 0.3, 0.3);
     const n = normalizeCrop(2000, 2000, "4:5", c);
     expect(n.x + n.w / 2).toBeCloseTo(0.3);
-    expect(n.h).toBeCloseTo(0.5);
+    expect(n.w).toBeCloseTo(0.5);
+    expect(normalizeCrop(1600, 1000, "1:1", cropAround(1600, 1000, "4:5"))).toEqual(cropAround(1600, 1000, "1:1"));
   });
 
   it("outputs sizes inside Instagram's 4:5 to 1.91:1 range", () => {

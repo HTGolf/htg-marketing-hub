@@ -375,7 +375,7 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
           </Banner>
         ) : null}
 
-        <fieldset disabled={readOnly || busy !== null} className="space-y-6">
+        <fieldset disabled={readOnly || busy !== null} className="min-w-0 space-y-6">
           <section className="card p-5 sm:p-6" aria-labelledby="format-h">
             <h2 id="format-h" className="panel-title mb-3">
               Format

@@ -55,7 +55,15 @@ async function shots(name, { fullPage = true, target = page } = {}) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await target.screenshot({ path: path.join(SHOTS, `${name}-${size.width}.png`), ...(target === page ? { fullPage } : {}) });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} fits ${size.width}px`);
+    const wide = await page.evaluate(() =>
+      document.documentElement.scrollWidth <= window.innerWidth
+        ? []
+        : [...document.querySelectorAll("body *")]
+            .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+            .slice(0, 6)
+            .map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} [${e.getAttribute("data-testid") ?? ""}] ${Math.round(e.getBoundingClientRect().right)}`),
+    );
+    assert.deepEqual(wide, [], `${name} fits ${size.width}px`);
   }
   await page.setViewportSize(DESKTOP);
 }
@@ -152,6 +160,7 @@ test("instagram: compose a feed photo, crop it, see the exact previews, publish 
   // Square, then drag the crop box to the right edge.
   await page.getByTestId("ratio-1:1").click();
   assert.ok(Math.abs(ratioOf(await box("preview-media")) - 1) < 0.01, "feed preview is square");
+  await page.getByTestId("crop-box").scrollIntoViewIfNeeded();
   const sq = await box("crop-box");
   await page.mouse.move(sq.x + sq.width / 2, sq.y + sq.height / 2);
   await page.mouse.down();
@@ -401,8 +410,8 @@ test("instagram: the cron needs the secret, publishes due posts once, records fa
 });
 
 test("instagram: drafting and previews work without a connection, with the reason shown", async () => {
+  // Cookies are per host, not per port: this context is already signed in on the bare server too.
   const bare = await context.newPage();
-  await signIn(bare, BARE);
   await bare.goto(`${BARE}/instagram`);
   assert.match(await bare.getByTestId("ig-not-connected").innerText(), /META_ACCESS_TOKEN isn't set/);
   assert.match(await bare.getByTestId("ig-schedule-off").innerText(), /SUPABASE_SERVICE_ROLE_KEY and CRON_SECRET aren't set/);
@@ -419,7 +428,6 @@ test("instagram: drafting and previews work without a connection, with the reaso
   await bare.close();
 
   const broken = await context.newPage();
-  await signIn(broken, BROKEN);
   await broken.goto(`${BROKEN}/instagram`);
   assert.match(await broken.getByTestId("ig-not-connected").innerText(), /Meta rejected the access token/);
   await broken.close();

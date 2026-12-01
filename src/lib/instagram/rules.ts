@@ -146,8 +146,8 @@ export function normalizeCrop(width: number, height: number, ratio: CropRatio, c
     return cropAround(width, height, ratio);
   }
   const full = cropAround(width, height, ratio);
-  // The larger of the two shrink factors, so a crop from another ratio keeps its zoom.
-  const zoom = clamp(Math.max(full.w / crop.w, full.h / crop.h), 1, 8);
+  // The smaller of the two shrink factors: a full-size crop of another ratio stays full-size in this one.
+  const zoom = clamp(Math.min(full.w / crop.w, full.h / crop.h), 1, 8);
   return cropAround(width, height, ratio, zoom, crop.x + crop.w / 2, crop.y + crop.h / 2);
 }
 
