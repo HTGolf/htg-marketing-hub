@@ -150,7 +150,7 @@ export function CommentsView({ media, activity, setupMessage, aiReason }: { medi
             <p className="line-clamp-2 text-[0.875rem] break-words text-fg-2">{m.caption || "No caption"}</p>
             <p className="mt-1 text-[0.75rem] text-muted">
               {m.commentsCount === 1 ? "1 comment" : `${m.commentsCount.toLocaleString("en-US")} comments`}
-              {m.comments.length && m.commentsCount > m.comments.length ? ` · showing the newest ${m.comments.length}` : ""}
+              {m.comments.length && m.commentsCount > m.comments.reduce((n, c) => n + 1 + c.replies.length, 0) ? ` · showing the newest ${m.comments.length} threads` : ""}
             </p>
             {m.commentsError ? (
               <p className="mt-2 text-[0.8125rem] text-warn" data-testid="comments-error">

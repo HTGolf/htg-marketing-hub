@@ -400,6 +400,12 @@ export function start({ port = 0 } = {}) {
         const asked = /CLARIFICATIONS|QUESTIONS ALREADY ASKED/.test(text);
         out = !asked && /not sure/i.test(text) ? { ready: false, questions: intakeQuestions } : { ready: true, questions: [] };
         usage = helperUsage;
+      } else if ("reply" in props) {
+        // Instagram inbox drafts: a fixed reply that names who it answers, so tests can see the box was filled.
+        const text = userTextOf(body);
+        const who = /"(?:customer_username|username)":"([^"]+)"/.exec(text)?.[1] ?? "there";
+        out = { reply: /comment/i.test(text.split("\n")[0]) ? `Thanks @${who}! Great question, we'll share more soon.` : `Hi @${who}, thanks for the details! Our junior sets do come in left-handed. We'll check the right length for 4'5" and get back to you today.` };
+        usage = { input_tokens: 900, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("headline" in props) {
         out = pressDraft(body);
         usage = { input_tokens: 2400, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };

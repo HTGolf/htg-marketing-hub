@@ -29,7 +29,7 @@ describe("prompts", () => {
         { id: "2", at: "2026-12-01T09:05:00.000Z", fromMe: true, text: "" },
       ],
     });
-    const block = /<customer_data>\n(.*)\n<\/customer_data>/s.exec(p)?.[1] ?? "";
+    const block = /<customer_data>\n([\s\S]*)\n<\/customer_data>/.exec(p)?.[1] ?? "";
     expect(block).not.toContain("</customer_data>");
     const data = JSON.parse(block);
     expect(data.conversation_oldest_first).toEqual([
@@ -41,7 +41,7 @@ describe("prompts", () => {
     const c = (id: string, username: string, text: string, fromMe = false): IgComment => ({ id, text, username, at: null, hidden: false, likeCount: 0, fromMe, replies: [] });
     const top = { ...c("1", "b", "Which grind?"), replies: [c("2", "htg", "The C grind", true)] };
     const p = commentDraftPrompt({ caption: "New wedges", comment: c("3", "d", "And for bunkers?"), parent: top });
-    const data = JSON.parse(/<customer_data>\n(.*)\n<\/customer_data>/s.exec(p)?.[1] ?? "{}");
+    const data = JSON.parse(/<customer_data>\n([\s\S]*)\n<\/customer_data>/.exec(p)?.[1] ?? "{}");
     expect(data).toEqual({
       our_post_caption: "New wedges",
       comment: { username: "d", text: "And for bunkers?" },

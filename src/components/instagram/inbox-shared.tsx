@@ -89,6 +89,8 @@ export function ReplyBox({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const key = useRef<string | null>(null);
+  // Set synchronously, so a second click before the next render is ignored.
+  const inFlight = useRef(false);
   const area = useRef<HTMLTextAreaElement>(null);
 
   const used = limit.unit === "bytes" ? new TextEncoder().encode(text.trim()).length : [...text.trim()].length;
@@ -118,7 +120,8 @@ export function ReplyBox({
   }
 
   async function send() {
-    if (sending || off || over || !text.trim()) return;
+    if (inFlight.current || off || over || !text.trim()) return;
+    inFlight.current = true;
     setSending(true);
     setError(null);
     key.current ??= crypto.randomUUID();
@@ -136,6 +139,7 @@ export function ReplyBox({
       // No answer: keep the key, so pressing Send again is the same attempt and can't send twice.
       setError("Network error. Press Send again to retry the same message; it won't be sent twice.");
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }

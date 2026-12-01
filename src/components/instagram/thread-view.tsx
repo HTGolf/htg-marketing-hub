@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Banner } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { DM_MAX_BYTES, type ReplyWindow, type Thread } from "@/lib/instagram/inbox-parse";
-import { formatTeamDateTime, formatTeamTime } from "@/lib/instagram/time";
+import { formatTeamDateTime } from "@/lib/instagram/time";
 import { ReplyBox, postInbox } from "./inbox-shared";
 
 /** Who on the team sent a message from the hub, by Meta's message id (from instagram_outbox). */
@@ -61,7 +61,7 @@ export function ThreadView({
       <div className="space-y-3 border-t border-line px-4 py-4 sm:px-5">
         {w.open ? (
           <p className="text-[0.8125rem] text-fg-2" data-testid="window-open">
-            You can reply until {formatTeamTime(w.closesAt)} ({formatTeamDateTime(w.closesAt)}), 24 hours after their last message.
+            You can reply until {formatTeamDateTime(w.closesAt)}, 24 hours after their last message.
           </p>
         ) : (
           <Banner tone="warn" role="status">

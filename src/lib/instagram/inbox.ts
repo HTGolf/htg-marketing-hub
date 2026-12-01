@@ -38,7 +38,16 @@ type Loaded<T> = { ok: true; data: T; fetchedAt: string } | { ok: false; reason:
 
 // ---------------------------------------------------------------- cache (memory only, never the database)
 
-const cache = new Map<string, { at: number; value: unknown }>();
+/**
+ * Kept on globalThis: Next bundles pages and route handlers separately, so a plain module variable would give
+ * the Refresh route its own copy and it couldn't clear what the pages read.
+ */
+type InboxGlobal = {
+  cache: Map<string, { at: number; value: unknown }>;
+  pageToken: { key: string; at: number; value: { ok: true; pageId: string; token: string } | { ok: false; reason: string } } | null;
+};
+const shared = ((globalThis as { __htgInstagramInbox?: InboxGlobal }).__htgInstagramInbox ??= { cache: new Map(), pageToken: null });
+const cache = shared.cache;
 
 function cached<T>(key: string, fresh: boolean, now: number): Loaded<T> | null {
   const hit = cache.get(key);
@@ -79,8 +88,6 @@ export async function inboxAccount(env: Record<string, string | undefined> = pro
   };
 }
 
-let pageTokenCache: { key: string; at: number; value: { ok: true; pageId: string; token: string } | { ok: false; reason: string } } | null = null;
-
 /**
  * Messaging needs a Page access token (Meta's Instagram Messaging guide): GET /me/accounts with the system user
  * token returns each Page's access_token. The Page is the one linked to the Instagram account. The token is kept
@@ -88,7 +95,8 @@ let pageTokenCache: { key: string; at: number; value: { ok: true; pageId: string
  */
 export async function pageMessagingClient(a: Extract<InboxAccount, { ok: true }>, now = Date.now()): Promise<{ ok: true; pageId: string; client: GraphClient } | { ok: false; reason: string }> {
   const key = `${a.config.baseUrl}|${a.config.token.length}|${a.config.token.slice(-6)}|${a.account.igUserId}`;
-  let value = pageTokenCache && pageTokenCache.key === key && now - pageTokenCache.at < PAGE_TOKEN_TTL_MS ? pageTokenCache.value : null;
+  const hit = shared.pageToken;
+  let value = hit && hit.key === key && now - hit.at < PAGE_TOKEN_TTL_MS ? hit.value : null;
   if (!value) {
     try {
       const body = await graphClient(a.config, "messages").get<{ data?: { id?: string; access_token?: string; instagram_business_account?: { id?: string } }[] }>("me/accounts", {
@@ -104,7 +112,7 @@ export async function pageMessagingClient(a: Extract<InboxAccount, { ok: true }>
       value = { ok: false, reason: e instanceof InstagramApiError ? e.message : "Couldn't reach Instagram." };
     }
     // Failures are kept only briefly, so fixing the setup shows up on the next Refresh.
-    pageTokenCache = { key, at: value.ok ? now : now - PAGE_TOKEN_TTL_MS + 30_000, value };
+    shared.pageToken = { key, at: value.ok ? now : now - PAGE_TOKEN_TTL_MS + 30_000, value };
   }
   if (!value.ok) return value;
   return { ok: true, pageId: value.pageId, client: graphClient({ ...a.config, token: value.token }, "messages") };
@@ -112,7 +120,7 @@ export async function pageMessagingClient(a: Extract<InboxAccount, { ok: true }>
 
 /** Forgets the Page token (tests). */
 export function resetPageTokenCache() {
-  pageTokenCache = null;
+  shared.pageToken = null;
 }
 
 const reasonOf = (e: unknown, fallback: string) => (e instanceof InstagramApiError ? e.message : fallback);
