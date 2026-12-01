@@ -15,6 +15,7 @@ describe("BriefDocument", () => {
       shoot_date: "2026-12-13",
       shoot_location: "Practice area",
       deliverables: "30s hero",
+      brief: { goal: "More fitting quizzes", audience: "Parents", clarifications: [{ question: "Where will it run?", answer: "Reels" }] },
       concept: {
         hook: "h",
         story: "s",

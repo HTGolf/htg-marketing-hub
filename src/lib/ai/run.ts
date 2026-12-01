@@ -89,7 +89,8 @@ export interface RunStructuredArgs<S extends z.ZodType> {
   model: ModelKey;
   /** Stable system text. Marked for prompt caching. */
   system: string;
-  user: string;
+  /** Plain text, or content blocks (text and images) for requests that include reference photos. */
+  user: string | Anthropic.ContentBlockParam[];
   schema: S;
   maxTokens?: number;
 }

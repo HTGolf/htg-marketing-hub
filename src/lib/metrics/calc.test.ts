@@ -2,6 +2,25 @@ import { describe, expect, it } from "vitest";
 import { blendedReturn, bulletMax, computeDelta, ratio, summarizeMeta, summarizeShop } from "./calc";
 import { countCompact, moneyCompact, moneyExact, multiple, percent } from "./format";
 
+describe("computeDelta with refunds (zero or negative values)", () => {
+  const money = (n: number) => (n < 0 ? `-$${Math.abs(n)}` : `$${n}`);
+  it("shows the base, not a percentage, from a zero or negative base", () => {
+    expect(computeDelta(-30, 0, { better: "higher", formatPrev: money })).toMatchObject({ kind: "was", text: "was $0", tone: "neutral" });
+    expect(computeDelta(200, -30, { better: "higher", formatPrev: money })).toMatchObject({ kind: "was", text: "was -$30", tone: "neutral" });
+    expect(computeDelta(200, 0, { better: "higher", formatPrev: money, tiny: false })).toMatchObject({ kind: "was" });
+  });
+  it("a fall from a real base into negative reads as down and bad", () => {
+    expect(computeDelta(-30, 500, { better: "higher", formatPrev: money })).toMatchObject({ kind: "pct", direction: "down", tone: "bad" });
+  });
+  it("rates in points still compare from zero", () => {
+    expect(computeDelta(0.02, 0, { better: "higher", formatPrev: String, mode: "pts", tiny: false })).toMatchObject({ kind: "pts", text: "2.0 pts" });
+  });
+  it("bulletMax ignores NaN and Infinity", () => {
+    expect(bulletMax(NaN, 6)).toBe(9);
+    expect(bulletMax(Infinity, 6)).toBe(9);
+  });
+});
+
 const fmt = (n: number) => String(n);
 
 describe("ratios and totals", () => {

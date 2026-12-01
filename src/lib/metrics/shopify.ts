@@ -1,4 +1,4 @@
-import { METRICS_TIME_ZONE } from "./range";
+import { METRICS_TIME_ZONE, metricsToday, resolveRange } from "./range";
 import {
   SHOPIFY_API_VERSION,
   abandonedSearch,
@@ -7,6 +7,10 @@ import {
   salesQuery,
   sessionsQuery,
   shopifyErrorMessage,
+  shopifyPermissionMessage,
+  shopifyPermissionShort,
+  shopifyTokenErrorMessage,
+  type ShopifyCapability,
   tableRows,
   type CheckoutNode,
   type ShopifyAuth,
@@ -26,6 +30,13 @@ async function timedFetch(url: string, init: RequestInit, onError: (kind: "timeo
   } catch (e) {
     const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
     throw new SourceError(onError(timeout ? "timeout" : "network"));
+  }
+}
+
+/** Shopify answered but refused the query for lack of a scope or of protected customer data access. */
+class ShopifyAccessDenied extends SourceError {
+  constructor() {
+    super(shopifyErrorMessage("http", 403));
   }
 }
 
@@ -50,7 +61,10 @@ async function accessToken(baseUrl: string, auth: ShopifyAuth): Promise<string> 
     },
     (k) => shopifyErrorMessage(k),
   );
-  if (!res.ok) throw new SourceError(shopifyErrorMessage("token", res.status));
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new SourceError(shopifyTokenErrorMessage(res.status, errBody));
+  }
   const body = (await res.json().catch(() => null)) as { access_token?: string; expires_in?: number } | null;
   if (!body?.access_token) throw new SourceError(shopifyErrorMessage("token"));
   tokenCache.set(key, { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 });
@@ -74,6 +88,7 @@ async function graphql<T>(
     (k) => shopifyErrorMessage(k),
   );
   if (res.status === 401 && auth.kind === "client") tokenCache.clear();
+  if (res.status === 403) throw new ShopifyAccessDenied();
   if (!res.ok) throw new SourceError(shopifyErrorMessage("http", res.status));
   const body = (await res.json().catch(() => null)) as { data?: T; errors?: { message?: string; extensions?: { code?: string } }[] } | null;
   if (!body) throw new SourceError(shopifyErrorMessage("http", res.status));
@@ -81,7 +96,7 @@ async function graphql<T>(
     const denied = body.errors.some((e) => e.extensions?.code === "ACCESS_DENIED" || /access denied/i.test(e.message ?? ""));
     if (!body.data || denied) {
       console.error(`[metrics] shopify graphql errors: ${body.errors.map((e) => e.extensions?.code ?? "unknown").join(",")}`);
-      throw new SourceError(denied ? shopifyErrorMessage("http", 403) : shopifyErrorMessage("graphql"));
+      throw denied ? new ShopifyAccessDenied() : new SourceError(shopifyErrorMessage("graphql"));
     }
   }
   return body.data as T;
@@ -104,6 +119,47 @@ const CHECKOUTS = /* GraphQL */ `
   }
 `;
 
+const SCOPES = /* GraphQL */ `
+  query HubScopes { currentAppInstallation { accessScopes { handle } } }
+`;
+
+/** The app's granted scope handles, or null when they can't be read (never fails the caller). */
+async function grantedScopes(baseUrl: string, auth: ShopifyAuth): Promise<string[] | null> {
+  try {
+    const data = await graphql<{ currentAppInstallation?: { accessScopes?: { handle?: string }[] } | null }>(baseUrl, auth, SCOPES, {});
+    const list = data.currentAppInstallation?.accessScopes;
+    return Array.isArray(list) ? list.map((s) => String(s.handle ?? "")).filter(Boolean) : null;
+  } catch {
+    return null;
+  }
+}
+
+class ShopifyPermissionError extends SourceError {
+  constructor(
+    readonly cap: ShopifyCapability,
+    readonly granted: string[] | null,
+    authKind: ShopifyAuth["kind"],
+  ) {
+    super(shopifyPermissionMessage(cap, granted, authKind));
+  }
+  get short() {
+    return shopifyPermissionShort(this.cap, this.granted);
+  }
+}
+
+/** Runs `fn`; a refusal becomes the specific "what to do" message for that capability. */
+async function withPermission<T>(baseUrl: string, auth: ShopifyAuth, cap: ShopifyCapability, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!(e instanceof ShopifyAccessDenied)) throw e;
+    const granted = await grantedScopes(baseUrl, auth);
+    console.error(`[metrics] shopify refused ${cap}`);
+    throw new ShopifyPermissionError(cap, granted, auth.kind);
+  }
+}
+
+
 interface ReportResult {
   tableData: ShopifyqlTable | null;
   parseErrors: string[] | null;
@@ -115,11 +171,11 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   if (!cfg.ok) throw new SourceError("Shopify isn't connected.");
   const { baseUrl, auth } = cfg;
 
-  const reports = await graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(
-    baseUrl,
-    auth,
-    REPORTS,
-    { sales: salesQuery(range), sessions: sessionsQuery(range) },
+  const reports = await withPermission(baseUrl, auth, "reports", () =>
+    graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(baseUrl, auth, REPORTS, {
+      sales: salesQuery(range),
+      sessions: sessionsQuery(range),
+    }),
   );
   if (!reports.sales?.tableData || reports.sales.parseErrors?.length) {
     if (reports.sales?.parseErrors?.length) console.error("[metrics] shopify sales report parse errors");
@@ -128,19 +184,18 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   const sessionsOk = Boolean(reports.sessions?.tableData) && !reports.sessions?.parseErrors?.length;
   if (!sessionsOk) console.error("[metrics] shopify sessions report unavailable");
 
-  const checkouts: CheckoutNode[] = [];
-  let after: string | null = null;
+  // Abandoned checkouts are read separately: if they fail, sales and visitors still show.
+  let checkouts: CheckoutNode[] = [];
   let capped = false;
-  for (let page = 0; page < MAX_CHECKOUT_PAGES; page++) {
-    const data: {
-      abandonedCheckouts?: { nodes: CheckoutNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
-    } = await graphql(baseUrl, auth, CHECKOUTS, { query: abandonedSearch(range), after });
-    const conn = data.abandonedCheckouts;
-    if (!conn) break;
-    checkouts.push(...conn.nodes);
-    if (!conn.pageInfo.hasNextPage) break;
-    after = conn.pageInfo.endCursor;
-    if (page === MAX_CHECKOUT_PAGES - 1) capped = true;
+  let abandonedError: ShopifyMetrics["abandonedError"] = null;
+  try {
+    ({ checkouts, capped } = await withPermission(baseUrl, auth, "checkouts", () => readCheckouts(baseUrl, auth, range)));
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    abandonedError = {
+      message: e.message,
+      short: e instanceof ShopifyPermissionError ? e.short : "Couldn't be read",
+    };
   }
 
   const { current, previous } = buildShopDays(
@@ -156,7 +211,26 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
     previous,
     sessionsAvailable: sessionsOk,
     abandonedCapped: capped,
+    abandonedError,
   };
+}
+
+async function readCheckouts(baseUrl: string, auth: ShopifyAuth, range: DateRange) {
+  const checkouts: CheckoutNode[] = [];
+  let after: string | null = null;
+  let capped = false;
+  for (let page = 0; page < MAX_CHECKOUT_PAGES; page++) {
+    const data: {
+      abandonedCheckouts?: { nodes: CheckoutNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+    } = await graphql(baseUrl, auth, CHECKOUTS, { query: abandonedSearch(range), after });
+    const conn = data.abandonedCheckouts;
+    if (!conn) break;
+    checkouts.push(...conn.nodes);
+    if (!conn.pageInfo.hasNextPage) break;
+    after = conn.pageInfo.endCursor;
+    if (page === MAX_CHECKOUT_PAGES - 1) capped = true;
+  }
+  return { checkouts, capped };
 }
 
 export async function shopifyResult(
@@ -173,20 +247,60 @@ export async function shopifyResult(
   }
 }
 
-/** Settings page check: a tiny query that proves the credentials work. */
-export async function checkShopify(): Promise<ConnectionStatus> {
+const PROBE_REPORTS = /* GraphQL */ `
+  query HubProbeReports($sales: String!) {
+    sales: shopifyqlQuery(query: $sales) { tableData { columns { name } } parseErrors }
+  }
+`;
+const PROBE_CHECKOUTS = /* GraphQL */ `
+  query HubProbeCheckouts($query: String!) {
+    abandonedCheckouts(first: 1, query: $query) { nodes { createdAt } }
+  }
+`;
+
+// The Settings check runs the same kinds of queries Home needs, so the two pages never disagree. It is cached
+// for a minute per server instance so reloading Settings doesn't hit Shopify every time.
+const CHECK_TTL_MS = 60_000;
+let checkCache: { key: string; at: number; status: ConnectionStatus } | null = null;
+
+/** Settings page check: the credentials, then a tiny sales report and a tiny abandoned-checkouts read. */
+export async function checkShopify(now = Date.now()): Promise<ConnectionStatus> {
   const cfg = readShopifyConfig();
   if (!cfg.ok) return { source: "shopify", status: "not_connected", missing: cfg.missing };
-  const auth = cfg.auth.kind === "client" ? "Dev Dashboard app (client ID and secret)" : "Admin API token";
+  const key = `${cfg.baseUrl}|${cfg.domain}|${cfg.auth.kind === "client" ? cfg.auth.clientId : "token"}`;
+  if (checkCache && checkCache.key === key && now - checkCache.at < CHECK_TTL_MS) return checkCache.status;
+  const status = await runShopifyCheck(cfg.baseUrl, cfg.auth, cfg.domain);
+  checkCache = { key, at: now, status };
+  return status;
+}
+
+async function runShopifyCheck(baseUrl: string, auth: ShopifyAuth, domain: string): Promise<ConnectionStatus> {
+  const authLabel = auth.kind === "client" ? "Dev Dashboard app (client ID and secret)" : "Admin API token";
+  const base = { source: "shopify" as const, auth: authLabel };
+  let name: string;
   try {
-    const data = await graphql<{ shop?: { name?: string } }>(cfg.baseUrl, cfg.auth, "query HubShop { shop { name } }", {});
-    return { source: "shopify", status: "connected", detail: data.shop?.name ?? cfg.domain, auth };
+    const data = await graphql<{ shop?: { name?: string } }>(baseUrl, auth, "query HubShop { shop { name } }", {});
+    name = data.shop?.name ?? domain;
   } catch (e) {
-    return {
-      source: "shopify",
-      status: "error",
-      auth,
-      message: e instanceof SourceError ? e.message : "Shopify didn't answer.",
-    };
+    return { ...base, status: "error", message: e instanceof SourceError ? e.message : "Shopify didn't answer." };
   }
+  const today = resolveRange("today", metricsToday());
+  const probes = await Promise.allSettled([
+    withPermission(baseUrl, auth, "reports", async () => {
+      const r = await graphql<{ sales?: ReportResult }>(baseUrl, auth, PROBE_REPORTS, { sales: salesQuery(today) });
+      if (!r.sales?.tableData || r.sales.parseErrors?.length) throw new SourceError(shopifyErrorMessage("graphql"));
+    }),
+    withPermission(baseUrl, auth, "checkouts", () => graphql(baseUrl, auth, PROBE_CHECKOUTS, { query: abandonedSearch(today) })),
+  ]);
+  const failures = probes.flatMap((p) => (p.status === "rejected" ? [p.reason] : []));
+  if (!failures.length) return { ...base, status: "connected", detail: name };
+  const permission = failures.some((f) => f instanceof ShopifyPermissionError);
+  const messages = failures.map((f) => (f instanceof SourceError ? f.message : "Shopify didn't answer."));
+  return {
+    ...base,
+    status: "error",
+    detail: name,
+    problem: permission ? "permission" : undefined,
+    message: [...new Set(messages)].join(" "),
+  };
 }

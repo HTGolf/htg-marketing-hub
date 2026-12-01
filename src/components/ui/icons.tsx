@@ -206,3 +206,26 @@ export const ChevronRightIcon = (p: IconProps) => (
     <path d="m9 6 6 6-6 6" />
   </Base>
 );
+export const ImageIcon = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m4 17 4.5-4.5 3 3 3.5-3.5 5.5 5.5" />
+  </Base>
+);
+export const UploadIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 15V4.5M7.5 9 12 4.5 16.5 9M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
+  </Base>
+);
+export const SearchIcon = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="11" cy="11" r="6" />
+    <path d="m19.5 19.5-4.2-4.2" />
+  </Base>
+);
+export const ExternalIcon = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10" />
+  </Base>
+);

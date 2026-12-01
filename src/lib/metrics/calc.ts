@@ -92,7 +92,9 @@ export function computeDelta(cur: number | null, prev: number | null, opts: Delt
   if (cur == null || prev == null || !Number.isFinite(cur) || !Number.isFinite(prev)) {
     return { kind: "none", text: "", direction: "flat", tone: "neutral" };
   }
-  const tiny = opts.tiny ?? Math.abs(prev) < TINY_BASE;
+  // A percentage from a zero or negative base is meaningless (refunds can push sales below zero): show the
+  // base instead ("was -$30"). Rates in points are fine from zero.
+  const tiny = (opts.tiny ?? Math.abs(prev) < TINY_BASE) || (opts.mode !== "pts" && prev <= 0);
   if (tiny) return { kind: "was", text: `was ${opts.formatPrev(prev)}`, direction: "flat", tone: "neutral" };
 
   const toneFor = (direction: "up" | "down" | "flat"): DeltaView["tone"] => {
@@ -121,6 +123,7 @@ export function computeDelta(cur: number | null, prev: number | null, opts: Delt
 
 /** Bullet bar scale: at least the target plus headroom, and room for the value. */
 export function bulletMax(value: number | null, target: number): number {
-  const top = Math.max(target * 1.5, (value ?? 0) * 1.1);
+  const v = value != null && Number.isFinite(value) ? value : 0;
+  const top = Math.max(target * 1.5, v * 1.1);
   return Math.ceil(top);
 }

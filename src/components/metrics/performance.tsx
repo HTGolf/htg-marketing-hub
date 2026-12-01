@@ -18,7 +18,7 @@ import {
   type Better,
   type DeltaView,
 } from "@/lib/metrics/calc";
-import { NO_DATA, countCompact, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
+import { NO_DATA, countCompact, moneyAxis, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
 import { getPerformance } from "@/lib/metrics/load";
 import { RANGE_LABEL, clockTime } from "@/lib/metrics/range";
 import type { DateRange, MetaMetrics, RangeKey, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
@@ -229,6 +229,7 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
 
   const dates = (shop?.current ?? ads?.current ?? []).map((x) => x.date);
   const dateLabels = dates.map((x) => formatShortDate(x));
+  const abandonedError = shop?.abandonedError ?? null;
   const abandonedDelta = d(shopCur?.abandoned, shopPrev?.abandoned, "lower", countCompact);
 
   return (
@@ -399,15 +400,26 @@ export async function Performance({ range: key, today }: { range: RangeKey; toda
           <Kpi
             id="abandoned"
             label="Abandoned carts"
-            value={countCompact(shopCur?.abandoned)}
-            hint="Checkouts started in the range and not completed. Lower is better."
-            sub={shopCur ? `${moneyCompact(shopCur.abandonedValue, sc)} in carts${shop?.abandonedCapped ? "+" : ""}` : null}
-            delta={abandonedDelta}
+            value={abandonedError ? NO_DATA : countCompact(shopCur?.abandoned)}
+            hint={abandonedError ? abandonedError.message : "Checkouts started in the range and not completed. Lower is better."}
+            sub={
+              abandonedError
+                ? abandonedError.short
+                : shopCur
+                  ? `${moneyCompact(shopCur.abandonedValue, sc)} in carts${shop?.abandonedCapped ? "+" : ""}`
+                  : null
+            }
+            delta={abandonedError ? null : abandonedDelta}
             baseline={baseline}
-            spark={sparkFor(daily(shop?.current, (x) => x.abandoned), "Abandoned carts")}
+            spark={abandonedError ? null : sparkFor(daily(shop?.current, (x) => x.abandoned), "Abandoned carts")}
           />
         </ul>
         <SourceNote name="Shopify" result={shopify} retryHref={retry} what="sales, visitors and abandoned carts" />
+        {abandonedError ? (
+          <p className="mt-3 rounded-lg border border-warn-line bg-warn-wash px-4 py-3 text-[0.84375rem] text-fg-2 sm:px-5" data-testid="note-abandoned">
+            <span className="font-semibold text-warn">Abandoned carts unavailable.</span> {abandonedError.message}
+          </p>
+        ) : null}
       </section>
 
       <section aria-label="Meta Ads" data-testid="group-meta">
@@ -520,7 +532,7 @@ function TrendBody({
       dateLabels={dateLabels}
       series={series}
       formatValue={(n) => moneyExact(n, currency)}
-      formatAxis={(n) => moneyCompact(n, currency)}
+      formatAxis={(n, decimals) => moneyAxis(n, currency, decimals)}
       label={`Daily sales and ad spend from ${dateLabels[0]} to ${dateLabels[dateLabels.length - 1]}`}
     />
   );

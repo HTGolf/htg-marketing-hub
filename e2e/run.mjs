@@ -9,6 +9,7 @@ import * as mockSupabase from "./mock-supabase.mjs";
 import * as mockClaude from "./mock-claude.mjs";
 import * as mockShopify from "./mock-shopify.mjs";
 import * as mockMeta from "./mock-meta.mjs";
+import * as mockHiggsfield from "./mock-higgsfield.mjs";
 import { AD_ACCOUNT_ID } from "./metrics-fixture.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,8 +59,14 @@ const password2 = crypto.randomBytes(12).toString("base64url");
 const supabase = await mockSupabase.start({ email, password, others: [{ email: email2, password: password2 }] });
 const claude = await mockClaude.start();
 const shopify = await mockShopify.start();
+// A store whose app lacks read_orders: abandoned checkouts are refused, sales still work.
+const shopifyNoOrders = await mockShopify.start({ deny: ["abandonedCheckouts"], scopes: ["read_reports"] });
 const meta = await mockMeta.start();
 const metaDown = await mockMeta.start({ fail: true });
+const higgsfield = await mockHiggsfield.start({
+  key: `e2e-${crypto.randomBytes(4).toString("hex")}`,
+  secret: crypto.randomBytes(12).toString("base64url"),
+});
 // Three app servers from one build: fully connected, nothing connected, and Meta failing.
 const appPort = await freePort();
 const appUrl = `http://127.0.0.1:${appPort}`;
@@ -67,6 +74,8 @@ const barePort = await freePort();
 const bareUrl = `http://127.0.0.1:${barePort}`;
 const brokenPort = await freePort();
 const brokenUrl = `http://127.0.0.1:${brokenPort}`;
+const scopePort = await freePort();
+const scopeUrl = `http://127.0.0.1:${scopePort}`;
 
 const env = {
   ...process.env,
@@ -86,8 +95,14 @@ const shopifyEnv = {
   SHOPIFY_CLIENT_SECRET: mockShopify.CLIENT_SECRET,
   SHOPIFY_API_BASE_URL: shopify.url,
 };
+// Only the main app server has the image generator; the bare one shows the "not connected" state.
+const higgsfieldEnv = {
+  HIGGSFIELD_API_KEY: higgsfield.key,
+  HIGGSFIELD_API_SECRET: higgsfield.secret,
+  HIGGSFIELD_API_BASE_URL: higgsfield.url,
+};
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
-for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL"]) {
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER"]) {
   delete env[k];
 }
 
@@ -123,13 +138,14 @@ try {
   await run(process.execPath, [NEXT_BIN, "build"], env);
 
   await Promise.all([
-    startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url) }),
+    startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url), ...higgsfieldEnv }),
     startApp(barePort, bareUrl, {}),
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
+    startApp(scopePort, scopeUrl, { ...shopifyEnv, SHOPIFY_API_BASE_URL: shopifyNoOrders.url }),
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -141,8 +157,10 @@ try {
     E2E_CLAUDE_URL: claude.url,
     E2E_BARE_URL: bareUrl,
     E2E_BROKEN_URL: brokenUrl,
+    E2E_SCOPE_URL: scopeUrl,
     E2E_SHOPIFY_URL: shopify.url,
     E2E_META_URL: meta.url,
+    E2E_HIGGSFIELD_URL: higgsfield.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
   });
 } catch (e) {
@@ -153,7 +171,9 @@ try {
   await supabase.close();
   await claude.close();
   await shopify.close();
+  await shopifyNoOrders.close();
   await meta.close();
   await metaDown.close();
+  await higgsfield.close();
 }
 process.exit(failed ? 1 : 0);

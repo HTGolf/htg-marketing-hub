@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { briefSchema } from "@/lib/brief";
 import { CATEGORIES, PRODUCT_LINES } from "@/lib/constants";
 
 const text = z.string();
@@ -91,4 +92,5 @@ export const newItemSchema = z.object({
     .trim()
     .optional()
     .transform((v) => (v ? v : null)),
+  brief: briefSchema.nullable().optional(),
 });
