@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Performance, PerformanceSkeleton, UpdatedPill } from "@/components/metrics/performance";
 import { RangeControl } from "@/components/metrics/range-control";
+import { HomeSuggestions } from "@/components/suggestions/home-suggestions";
 import { ArrowRightIcon, CalendarIcon, ItemsIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { ChannelDot, CHANNEL_STYLE } from "@/components/calendar/channel";
@@ -108,6 +109,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ) : null}
         <Suspense key={`${range.key}|${range.compare}`} fallback={<PerformanceSkeleton />}>
           <Performance {...perf} />
+          <HomeSuggestions {...perf} />
         </Suspense>
       </section>
 

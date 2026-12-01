@@ -423,6 +423,9 @@ option {
   .chip[data-tone="warn"] {
     @apply bg-warn-wash text-warn shadow-[inset_0_0_0_1px_var(--warn-line)];
   }
+  .chip[data-tone="brand"] {
+    @apply bg-brand-wash text-brand-hi shadow-[inset_0_0_0_1px_var(--brand-line)];
+  }
 
   /* Segmented control (range picker, verdict, section tabs) */
   .seg {

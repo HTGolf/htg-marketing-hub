@@ -5,6 +5,9 @@ import { ItemWorkspace } from "@/components/item/item-workspace";
 import { todayIso } from "@/lib/format";
 import { IMAGES_NOT_CONNECTED_MESSAGE, isImageGenerationConfigured } from "@/lib/images";
 import { PHOTOS_SETUP_MESSAGE, listPhotos } from "@/lib/photos-data";
+import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
+import { getSuggestionState } from "@/lib/suggestions";
+import { itemInput } from "@/lib/suggestions/scopes/item";
 import { createClient } from "@/lib/supabase/server";
 import type { MarketingItem } from "@/lib/types";
 
@@ -28,7 +31,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   if (!item) notFound();
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
-  const photos = await listPhotos(supabase, item.id, auth.user?.id ?? null);
+  const userId = auth.user?.id ?? null;
+  // Saved suggestions only: reading the table and comparing hashes never calls a model.
+  const [photos, suggestions] = await Promise.all([
+    listPhotos(supabase, item.id, userId),
+    getSuggestionState(supabase, "item", item.id, { userId, input: itemInput(item) }),
+  ]);
   return (
     <ItemWorkspace
       initialItem={item}
@@ -36,6 +44,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       photos={photos.ok ? photos : { ...photos, message: photos.missing ? PHOTOS_SETUP_MESSAGE : photos.message }}
       imagesConfigured={isImageGenerationConfigured()}
       imagesNotConnectedMessage={IMAGES_NOT_CONNECTED_MESSAGE}
+      suggestions={suggestions}
+      aiConfigured={isAiConfigured()}
+      aiNotConnectedMessage={AI_NOT_CONNECTED_MESSAGE}
     />
   );
 }

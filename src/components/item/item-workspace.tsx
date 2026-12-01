@@ -41,6 +41,8 @@ import {
   type SaveFn,
 } from "./section-editors";
 import { StatusControl } from "./status-control";
+import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
+import type { SuggestionState } from "@/lib/suggestions/types";
 
 const LABEL: Record<EditableSection, string> = {
   concept: "Concept",
@@ -339,12 +341,18 @@ export function ItemWorkspace({
   photos,
   imagesConfigured,
   imagesNotConnectedMessage,
+  suggestions,
+  aiConfigured,
+  aiNotConnectedMessage,
 }: {
   initialItem: MarketingItem;
   today: string;
   photos: ReferencesInitial;
   imagesConfigured: boolean;
   imagesNotConnectedMessage: string;
+  suggestions: SuggestionState;
+  aiConfigured: boolean;
+  aiNotConnectedMessage: string;
 }) {
   const [item, setItem] = useState(initialItem);
   const [checking, setChecking] = useState(false);
@@ -820,6 +828,26 @@ export function ItemWorkspace({
             No check yet. It runs automatically after each generation.
           </p>
         )}
+      </Section>
+
+      {/* ------------------------------------------------------------ Saved AI suggestions */}
+      <Section
+        id="improve"
+        index="06"
+        kicker="Advice"
+        title="How to improve"
+      >
+        <SuggestionsPanel
+          scope="item"
+          scopeKey={item.id}
+          initial={suggestions}
+          aiConfigured={aiConfigured}
+          aiNotConnectedMessage={aiNotConnectedMessage}
+          intro="Ideas to sharpen this piece and get it live, from what is written on this page only."
+          busyText="Reading the brief and plan and writing suggestions…"
+          recheck={item.updated_at}
+          heading={false}
+        />
       </Section>
 
       <IntakeDialog
