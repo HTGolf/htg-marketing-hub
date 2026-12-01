@@ -110,8 +110,11 @@ const higgsfieldEnv = {
   HIGGSFIELD_API_SECRET: higgsfield.secret,
   HIGGSFIELD_API_BASE_URL: higgsfield.url,
 };
+// Scheduled agent runs: only the main app server has the service role key and the cron secret.
+const cronSecret = crypto.randomBytes(18).toString("base64url");
+const cronEnv = { SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey, CRON_SECRET: cronSecret };
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
-for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY"]) {
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET"]) {
   delete env[k];
 }
 
@@ -151,6 +154,7 @@ try {
       ...shopifyEnv,
       ...metaEnv(meta.url),
       ...higgsfieldEnv,
+      ...cronEnv,
       FRAME_ANCESTORS_EXTRA: `http://localhost:${parentPort}`,
       // Short steps so the browser has to poll several times; local mode only for the mock site.
       SEO_SITE_URL: site.url,
@@ -166,7 +170,7 @@ try {
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -184,6 +188,7 @@ try {
     E2E_SHOPIFY_URL: shopify.url,
     E2E_META_URL: meta.url,
     E2E_HIGGSFIELD_URL: higgsfield.url,
+    E2E_CRON_SECRET: cronSecret,
     E2E_SITE_URL: site.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
   });

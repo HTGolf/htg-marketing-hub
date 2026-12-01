@@ -41,6 +41,7 @@ import {
   type SaveFn,
 } from "./section-editors";
 import { StatusControl } from "./status-control";
+import { HandoffButton } from "@/components/agents/handoff";
 import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
 import type { SuggestionState } from "@/lib/suggestions/types";
 
@@ -569,7 +570,8 @@ export function ItemWorkspace({
               <p className="mt-4 max-w-3xl text-[1rem] leading-relaxed text-fg-2 sm:text-[1.0625rem]">{item.idea}</p>
             ) : null}
           </div>
-          <div className="flex w-full gap-2.5 sm:w-auto">
+          <div className="flex w-full flex-wrap gap-2.5 sm:w-auto lg:flex-nowrap">
+            <HandoffButton itemId={item.id} itemTitle={item.title} className="btn-ghost flex-1 sm:flex-none" disabled={!aiConfigured} />
             <a href={`/api/items/${item.id}/pdf`} className="btn-ghost flex-1 sm:flex-none">
               <DownloadIcon size={16} />
               Export PDF

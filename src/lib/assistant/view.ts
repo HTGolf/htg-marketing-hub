@@ -50,6 +50,8 @@ export function activityLabel(name: string | null, input: Record<string, unknown
       return "Read the latest SEO audit";
     case "list_press_releases":
       return "Looked through press releases and backlinks";
+    case "get_agent_report":
+      return "Read an agent report";
     default:
       return name && isWriteTool(name) ? "Couldn't prepare that change" : "Looked something up";
   }

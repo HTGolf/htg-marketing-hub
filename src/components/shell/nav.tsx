@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
+import { AgentIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
-// Phones show six tabs; Settings lives in the account menu there (see the top bar).
+// Phones show six tabs; Agents and Settings live in the account menu there (see the top bar).
 export const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon, phone: true },
   { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
   { href: "/calendar", label: "Calendar", Icon: CalendarIcon, phone: true },
   { href: "/assistant", label: "Assistant", Icon: ChatIcon, phone: true },
   { href: "/seo", label: "SEO", Icon: GlobeIcon, phone: true },
+  { href: "/agents", label: "Agents", Icon: AgentIcon, phone: false },
   { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
   { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
 ];

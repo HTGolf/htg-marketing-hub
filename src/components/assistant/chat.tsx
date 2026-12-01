@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRightIcon, ChatIcon, CheckIcon, SendIcon, SparkIcon, StopIcon } from "@/components/ui/icons";
+import { HandoffButton } from "@/components/agents/handoff";
 import { readEvents } from "@/lib/assistant/sse";
 import type { ChatItem, StreamEvent } from "@/lib/assistant/types";
 import { Markdown } from "@/lib/markdown";
@@ -119,6 +120,7 @@ export function AssistantChat({
   const [live, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<ChatError | null>(null);
   const [showChats, setShowChats] = useState(false);
+  const lastQuestion = [...items].reverse().find((i) => i.kind === "user")?.text ?? "";
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -280,10 +282,11 @@ export function AssistantChat({
               {title ?? "New chat"}
             </h1>
           </div>
-          <div className="flex shrink-0 items-center gap-2 lg:hidden">
+          <div className="flex shrink-0 items-center gap-2">
+            <HandoffButton question={lastQuestion} label="Give to an agent" disabled={!aiConfigured || streaming} />
             <button
               type="button"
-              className="btn-ghost btn-sm"
+              className="btn-ghost btn-sm lg:hidden"
               aria-expanded={showChats}
               aria-controls="phone-chats"
               onClick={() => setShowChats((v) => !v)}

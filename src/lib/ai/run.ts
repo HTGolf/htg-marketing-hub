@@ -59,7 +59,14 @@ export async function getSpendStatus(supabase: ServerSupabase): Promise<SpendCap
 /** Records one call's tokens and cost in ai_usage and returns the row id. Logging failures never fail the call. */
 export async function recordUsage(
   supabase: ServerSupabase,
-  args: { itemId: string | null; agent: string; model: ModelKey; usage: Partial<Anthropic.Usage> | null | undefined },
+  args: {
+    itemId: string | null;
+    agent: string;
+    model: ModelKey;
+    usage: Partial<Anthropic.Usage> | null | undefined;
+    /** Agent runs: the run this call belongs to (ai_usage.run_id, migration 0007). */
+    runId?: string;
+  },
 ): Promise<string | null> {
   const cfg = MODELS[args.model];
   const usage = args.usage ?? {};
@@ -80,6 +87,7 @@ export async function recordUsage(
       cache_read_tokens: tokens.cacheReadTokens,
       cache_write_tokens: tokens.cacheWriteTokens,
       cost_usd: computeCostUsd(tokens, cfg.pricing),
+      ...(args.runId ? { run_id: args.runId } : {}),
     })
     .select("id")
     .maybeSingle<{ id: string }>();

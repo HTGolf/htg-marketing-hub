@@ -229,6 +229,13 @@ export const ExternalIcon = (p: IconProps) => (
     <path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10" />
   </Base>
 );
+export const AgentIcon = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="5" y="8" width="14" height="11" rx="2.5" />
+    <path d="M12 8V5M9.5 13h.01M14.5 13h.01M9.5 16.5h5M3 12.5v2M21 12.5v2" />
+    <circle cx="12" cy="4.25" r="0.75" />
+  </Base>
+);
 export const GlobeIcon = (p: IconProps) => (
   <Base {...p}>
     <circle cx="12" cy="12" r="8.5" />
