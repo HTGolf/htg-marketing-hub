@@ -65,11 +65,21 @@ describe("proposed-action validation", () => {
 });
 
 describe("registry", () => {
-  it("SEO is listed but disabled until a data provider is registered", () => {
-    expect(unavailableReason(AGENTS.seo)).toBe("Coming with the SEO area");
+  it("SEO runs on the hub's own site audit provider; without a provider an agent is listed but disabled", () => {
+    expect(unavailableReason(AGENTS.seo)).toBeNull();
     expect(unavailableReason(AGENTS.ideas)).toBeNull();
+    expect(unavailableReason(AGENTS.seo, {})).toBe("Needs the SEO area");
     const providers = { ...DATA_PROVIDERS, seo: { id: "seo", label: "Search Console", connected: (env?: Record<string, string | undefined>) => Boolean(env?.SEO_KEY) } };
     expect(unavailableReason(AGENTS.seo, providers, {})).toBe("Search Console isn't connected yet");
     expect(unavailableReason(AGENTS.seo, providers, { SEO_KEY: "x" })).toBeNull();
+  });
+
+  it("the SEO agent reads the audit and press coverage and proposes nothing", () => {
+    const names = agentToolDefinitions(AGENTS.seo).map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["get_seo_audit", "list_press_releases", REPORT_TOOL]));
+    expect(AGENTS.seo.writeActions).toEqual([]);
+    expect(parseAgentCall(AGENTS.seo, "get_seo_audit", {})).toMatchObject({ ok: true, kind: "read" });
+    expect(parseAgentCall(AGENTS.seo, "update_item", { id: ITEM, title: "x" }).ok).toBe(false);
+    expect(parseAgentCall(AGENTS.seo, "create_calendar_entry", { title: "x", channel: "Email", start_date: "2026-12-04" }).ok).toBe(false);
   });
 });

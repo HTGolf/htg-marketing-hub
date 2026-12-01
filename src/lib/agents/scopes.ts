@@ -11,10 +11,13 @@
 import { performanceSnapshot } from "@/lib/assistant/performance";
 import { addDays as calAddDays, entryToItem, overlaps } from "@/lib/calendar";
 import { loadEntries } from "@/lib/calendar-data";
+import { latestAuditSummary } from "@/lib/seo/store";
+import { seoInput } from "@/lib/suggestions/scopes/seo";
 import { itemInput } from "@/lib/suggestions/scopes/item";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import type { MarketingItem } from "@/lib/types";
 import type { AgentId } from "./registry";
+import type { Report } from "./types";
 import { teamDate } from "./schedule";
 
 export interface ScheduledInput {
@@ -94,8 +97,14 @@ export async function scheduledInput(db: ServerSupabase, agentId: AgentId, now =
         nothingNote: calendar.entries.length || items.length ? null : "Nothing is planned in the next two weeks and no item is in production.",
       };
     }
-    case "seo":
-      return null;
+    case "seo": {
+      const audit = await seoAuditData(db);
+      return {
+        task: "Scheduled review: say which findings from the latest site audit (in DATA) to fix first for search, and why.",
+        data: "data" in audit ? audit.data : {},
+        nothingNote: "note" in audit ? audit.note : null,
+      };
+    }
   }
 }
 
@@ -104,4 +113,27 @@ export async function itemData(db: ServerSupabase, itemId: string): Promise<{ ti
   const { data } = await db.from("marketing_items").select("*").eq("id", itemId).maybeSingle<MarketingItem>();
   if (!data) return null;
   return { title: data.title, data: { item_id: data.id, ...itemInput(data).summary } };
+}
+
+export const NO_AUDIT_NOTE = "Run a site audit first. The SEO agent works from the latest finished audit and none has finished yet: start one on the SEO page.";
+
+/**
+ * The SEO agent's starting data: the latest finished audit as the same compact summary the "seo" suggestions scope
+ * uses. A plain note instead when there is no finished audit or the SEO area isn't set up.
+ */
+export async function seoAuditData(db: ServerSupabase): Promise<{ data: Record<string, unknown> } | { note: string }> {
+  const r = await latestAuditSummary(db);
+  if (!r.ok) {
+    return { note: r.missing ? "The SEO area isn't set up yet. Run migration 0006 in Supabase, then a site audit on the SEO page." : `The latest site audit couldn't be read: ${r.message}` };
+  }
+  if (!r.data) return { note: NO_AUDIT_NOTE };
+  return { data: { seo_audit: seoInput({ ...r.data, issues: r.data.issues ?? [] }).summary } };
+}
+
+/** The report a run ends with when it cannot start (no audit yet): saved as is, no model call. */
+export function earlyReport(note: string): Report {
+  return {
+    summary: note,
+    findings: [{ title: "Nothing to review yet", detail: note, source: "SEO page (site audits)" }],
+  };
 }

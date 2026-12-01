@@ -57,7 +57,7 @@ export default async function AgentsPage() {
             {AGENT_LIST.map((a) => (
               <li key={a.id} className="card p-5">
                 <p className="text-[1.0625rem] font-semibold text-fg">{a.name}</p>
-                <p className="mt-1 text-[0.875rem] leading-relaxed text-muted">{a.requires?.note ?? a.job}</p>
+                <p className="mt-1 text-[0.875rem] leading-relaxed text-muted">{a.job}</p>
               </li>
             ))}
           </ul>

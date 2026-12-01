@@ -10,7 +10,7 @@ const DEFAULT_TASK: Record<AgentId, (item: string | null) => string> = {
   ideas: (item) => (item ? `Develop "${item}" in depth: angle options, hooks, shot ideas, risks and what is missing from the brief.` : ""),
   ads: () => "Review the last 7 and 30 days of sales and ads and propose changes.",
   content: (item) => (item ? `Draft captions and post copy for "${item}" for each place it will run.` : ""),
-  seo: () => "",
+  seo: () => "Review the latest site audit and say what to fix first for search.",
 };
 
 /**

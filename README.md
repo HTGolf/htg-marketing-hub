@@ -275,8 +275,12 @@ instructions, the read tools it may use, the changes it may propose, model tier,
 - **Ads** reviews the last 7 and 30 days of Shopify and Meta numbers against the $6 goal. May propose calendar
   entries. Standard model, weekly on Mondays by default.
 - **Content** drafts captions and post copy for what is coming up. May propose calendar entries. Light model.
-- **SEO** is a placeholder ("Coming with the SEO area"): listed and disabled until an SEO data provider is
-  registered in `DATA_PROVIDERS`. Instagram fits the same way later (a definition plus a provider).
+- **SEO** works from the latest finished site audit (the same compact summary the SEO suggestions use) and may
+  read press releases and backlinks. It proposes nothing; findings only. Light model, weekly on Mondays by
+  default; a scheduled run is skipped at no cost while the audit is unchanged. With no finished audit, a run ends
+  at once with a "Run a site audit first" report and no model call. Its data provider (the hub's own audit) is
+  registered in `DATA_PROVIDERS`; an agent whose provider isn't registered is listed but disabled. Instagram fits
+  the same way later (a definition plus a provider).
 
 **Handoff.** "Give this to an agent" on an item page and in the Assistant chat (prefilled with your last
 question) starts an in-depth run. The run page shows a plain-language step log as it happens: the browser
@@ -492,10 +496,11 @@ disguised files refused, lightbox and delete, the photos reaching the planner, G
 `noopener noreferrer`), an AI example generated, stored and badged, and the disabled state without image
 generator keys. Its screenshots are in `phase3/` at 1440 and 390 px.
 
-`e2e/agents.test.mjs` covers agents: the not-set-up state, the list and the disabled SEO placeholder, saving
+`e2e/agents.test.mjs` covers agents: the not-set-up state, the list, saving
 settings, a run started from an item (steps appear one by one, the report shows, a reload makes no model call,
 Approve makes the change exactly as shown) and from the Assistant (Dismiss changes nothing, "Ask about this
-report"), a proposal the agent is not allowed to make being refused, a budget stopping a run before any model
+report"), a proposal the agent is not allowed to make being refused, the SEO agent (no audit: a "Run a site audit
+first" report with no model call; with an audit: it reads it and proposes nothing), a budget stopping a run before any model
 call, and the cron route (401 without the secret or on a server without one, a due agent run with the service
 role, a second tick finding nothing due, a skip with zero model calls when the input has not changed). The mock
 Supabase accepts a service role key that bypasses row level security, and the mock Claude plays an agent (one

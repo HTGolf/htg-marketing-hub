@@ -10,7 +10,7 @@ import { skipReason } from "./cron";
 import { AGENT_LIST, AGENTS, unavailableReason, type AgentId } from "./registry";
 import { advanceRun } from "./runner";
 import { isDue, teamDate } from "./schedule";
-import { itemData, scheduledInput } from "./scopes";
+import { earlyReport, itemData, scheduledInput, seoAuditData } from "./scopes";
 import { agentSpendThisMonth, insertRun, insertStep, lastScheduledRuns, listRuns, loadAllSettings, loadSettings } from "./store";
 import { canClaim, isTerminal } from "./state";
 import { buildTaskMessage } from "./tools";
@@ -48,6 +48,27 @@ export async function startManualRun(
     const item = await itemData(db, args.itemId);
     if (!item) return { ok: false, status: 404, error: "That item no longer exists." };
     data = item.data;
+  }
+  if (agent.id === "seo") {
+    // Works from the latest finished audit. Without one the run ends here with a plain report and no model call.
+    const audit = await seoAuditData(db);
+    if ("note" in audit) {
+      const run = await insertRun(db, {
+        agent_id: agent.id,
+        trigger: "manual",
+        status: "done",
+        item_id: args.itemId ?? null,
+        task: args.task,
+        input: data,
+        report: earlyReport(audit.note),
+        model: MODELS[agent.model].id,
+        created_by: user.id,
+        created_by_name: user.name,
+        finished_at: new Date().toISOString(),
+      });
+      return { ok: true, run };
+    }
+    data = { ...(data ?? {}), ...audit.data };
   }
   const run = await insertRun(db, {
     agent_id: agent.id,

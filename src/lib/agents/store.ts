@@ -14,6 +14,7 @@ import {
   RUN_COLUMNS,
   STEP_COLUMNS,
   type ActionRow,
+  type Report,
   type RunRow,
   type SettingsRow,
   type StepRole,
@@ -150,6 +151,7 @@ export interface NewRun {
   input_hash?: string | null;
   input?: unknown;
   note?: string | null;
+  report?: Report | null;
   model?: string | null;
   created_by?: string | null;
   created_by_name?: string | null;

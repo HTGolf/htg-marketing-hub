@@ -108,29 +108,24 @@ test("agents: calm not-set-up state when migration 0007 has not run", async () =
   }
 });
 
-test("agents: list, nav, SEO placeholder disabled, settings page", async () => {
+test("agents: list, nav, settings page", async () => {
   await page.goto(`${BASE}/`);
   await Promise.all([page.waitForURL(/\/agents$/), page.locator("aside").getByRole("link", { name: "Agents" }).click()]);
   await page.getByTestId("agent-list").waitFor();
-  for (const id of ["ideas", "ads", "content"]) assert.equal(await page.getByTestId(`agent-${id}`).getAttribute("data-available"), "true", id);
-  const seo = page.getByTestId("agent-seo");
-  assert.equal(await seo.getAttribute("data-available"), "false");
-  assert.match(await seo.getByTestId("agent-coming").innerText(), /Coming with the SEO area/i);
+  for (const id of ["ideas", "ads", "content", "seo"]) assert.equal(await page.getByTestId(`agent-${id}`).getAttribute("data-available"), "true", id);
+  assert.equal(await page.getByTestId("agent-coming").count(), 0, "no agent is waiting for a data source");
   assert.ok(await page.getByTestId("approvals").isVisible());
   await shots("list");
 
-  // The SEO agent can't be picked in the hand-off dialog, and the API refuses it.
+  // Every agent can be picked in the hand-off dialog, SEO included.
   await page.getByTestId("handoff-open").first().click();
   const dialog = page.getByTestId("handoff-dialog");
   await dialog.waitFor();
-  assert.ok(await dialog.locator("input[name=agent][value=seo]").isDisabled());
+  assert.ok(await dialog.locator("input[name=agent][value=seo]").isEnabled());
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  const api = await page.request.post(`${BASE}/api/agents/runs`, { data: { agentId: "seo", task: "Check rankings" } });
-  assert.equal(api.status(), 409);
-
   await page.goto(`${BASE}/agents/seo`);
-  assert.match(await page.getByTestId("agent-unavailable").innerText(), /Coming with the SEO area/i);
-  assert.ok(await page.locator("#budget").isDisabled(), "settings are locked");
+  assert.equal(await page.getByTestId("agent-unavailable").count(), 0);
+  assert.ok(await page.locator("#budget").isEnabled());
 
   // Settings save to agent_settings; a weekly schedule names its day.
   await page.goto(`${BASE}/agents/ads`);
@@ -300,6 +295,51 @@ test("agents: a change the agent may not make is refused before it is saved", as
   assert.equal((await agentCalls())[0].body.model, "claude-haiku-5-5", "content runs on the light tier");
 });
 
+test("agents: SEO needs a finished audit, then reads it and proposes nothing", async () => {
+  await resetClaude();
+  // No finished audit: the run ends at once with a plain report and no model call.
+  const res = await page.request.post(`${BASE}/api/agents/runs`, { data: { agentId: "seo", task: "Review the latest site audit" } });
+  assert.equal(res.status(), 201);
+  const first = (await res.json()).runId;
+  await page.goto(`${BASE}/agents/runs/${first}`);
+  await runDone();
+  assert.match(await page.getByTestId("report-summary").innerText(), /^Run a site audit first/);
+  await page.waitForTimeout(500);
+  assert.equal((await agentCalls()).length, 0, "no model call without an audit");
+
+  // With a finished audit the agent starts from its summary, looks it up, and reports findings only.
+  await seed("seo_audits", [{
+    status: "done",
+    site_url: "https://shop.example",
+    score: 72,
+    summary: { score: 72, pagesChecked: 12, counts: { critical: 1, warning: 0, info: 0 }, categories: [{ category: "technical", score: 70, weight: 30 }] },
+    issues: [{ code: "noindex", severity: "critical", category: "technical", title: "Pages blocked from search", items: [], count: 3, points: 9 }],
+    site: { robots: { aiCrawlers: [{ agent: "GPTBot", blocked: true }] } },
+    finished_at: new Date().toISOString(),
+  }]);
+  await page.goto(`${BASE}/agents/seo`);
+  await page.getByTestId("handoff-open").click();
+  const dialog = page.getByTestId("handoff-dialog");
+  await dialog.waitFor();
+  assert.ok(await dialog.locator("input[name=agent][value=seo]").isChecked(), "the agent's own page picks it");
+  assert.match(await page.getByTestId("handoff-task").inputValue(), /latest site audit/);
+  await Promise.all([page.waitForURL(/\/agents\/runs\/[0-9a-f-]{36}$/), page.getByTestId("handoff-start").click()]);
+  const runId = runIdFromUrl();
+  await runDone();
+  assert.match(await page.getByTestId("report-finding").first().innerText(), /From:\s*get_seo_audit/);
+  assert.equal(await page.getByTestId("proposal-card").count(), 0);
+  const calls = await agentCalls();
+  assert.equal(calls.length, 2, "lookup, then report");
+  const names = calls[0].body.tools.map((t) => t.name);
+  assert.ok(names.includes("get_seo_audit") && names.includes("list_press_releases"));
+  assert.ok(!names.some((n) => ["update_item", "create_item", "create_calendar_entry", "update_calendar_entry", "generate_item_plan"].includes(n)), "no change tools");
+  const task = JSON.stringify(calls[0].body.messages[0]);
+  assert.match(task, /seo_audit/);
+  assert.match(task, /Pages blocked from search/);
+  assert.equal(calls[0].body.model, "claude-haiku-5-5");
+  assert.equal((await state()).agent_actions.filter((a) => a.run_id === runId).length, 0);
+});
+
 test("agents: budget reached stops a run before any model call", async () => {
   await resetClaude();
   await setSettings("ideas", { enabled: true, schedule: "off", weekday: null, monthly_budget_usd: 0.05 });
@@ -333,7 +373,7 @@ test("agents: the cron needs the secret, runs a due agent, then skips with no ca
   assert.equal((await agentCalls()).length, 0);
 
   // Only Content is due today.
-  for (const id of ["ideas", "ads"]) await setSettings(id, { enabled: true, schedule: "off", weekday: null });
+  for (const id of ["ideas", "ads", "seo"]) await setSettings(id, { enabled: true, schedule: "off", weekday: null });
   await setSettings("content", { enabled: true, schedule: "daily", weekday: null, schedule_set_at: new Date().toISOString(), monthly_budget_usd: 5 });
   await seed("marketing_items", [{ title: "Agents cron reel", category: "Organic video", product_line: "Junior Sets", status: "Editing" }]);
 
@@ -343,7 +383,7 @@ test("agents: the cron needs the secret, runs a due agent, then skips with no ca
   const content = out.outcomes.find((o) => o.agentId === "content");
   assert.equal(content.result, "started");
   assert.equal(out.outcomes.find((o) => o.agentId === "ads").result, "not_due");
-  assert.equal(out.outcomes.find((o) => o.agentId === "seo").result, "unavailable");
+  assert.equal(out.outcomes.find((o) => o.agentId === "seo").result, "not_due");
   assert.deepEqual(out.advanced.find((a) => a.runId === content.runId), { runId: content.runId, status: "done" });
   assert.equal((await agentCalls()).length, 3);
   let db = await state();

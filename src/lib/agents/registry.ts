@@ -30,10 +30,12 @@ export interface DataProvider {
 export type ProviderId = "seo";
 
 /**
- * Registered data providers. SEO has none yet: when the SEO area lands, register its provider here (and give the
- * SEO agent its read tools) and the agent becomes available.
+ * Registered data providers. SEO: the hub's own site audit (the SEO page). It needs no keys to read; a run with no
+ * finished audit ends early with a "run a site audit first" report and no model call (see ./scopes.ts).
  */
-export const DATA_PROVIDERS: Partial<Record<ProviderId, DataProvider>> = {};
+export const DATA_PROVIDERS: Partial<Record<ProviderId, DataProvider>> = {
+  seo: { id: "seo", label: "The SEO site audit", connected: () => true },
+};
 
 export interface AgentDefinition {
   id: AgentId;
@@ -115,15 +117,20 @@ Look at the item first (get_item), then anything else that matters (reference ph
   seo: {
     id: "seo",
     name: "SEO",
-    job: "Reviews search performance and proposes content and page fixes.",
-    instructions: `You are the SEO agent. Your one job: review search performance for the store and propose fixes to pages and content.`,
-    readTools: ["list_items", "get_brand_vision"],
+    job: "Reviews the latest site audit and press coverage, and says which search fixes matter most.",
+    instructions: `You are the SEO agent. Your one job: turn the latest finished site audit (in DATA) into a short, prioritised list of what to fix for search, so the team knows where to start.
+- Rank by benefit: critical issues and those affecting many pages before small ones; say how many pages each affects and which category score it pulls down.
+- Give the concrete fix for each in plain words (theme, product content, robots.txt, structured data), using the audit's own fix notes.
+- Mention AI search readiness (blocked AI crawlers, missing structured data) when the audit found problems there.
+- If press releases or backlinks help (list_press_releases), note links that are still missing or unverified.
+- Only report what the audit and the tools show. You propose no changes: findings only.`,
+    readTools: ["get_seo_audit", "list_press_releases", "list_items", "get_brand_vision"],
     writeActions: [],
     model: "haiku",
     defaultSchedule: { kind: "weekly", weekday: 1 },
     defaultBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
-    requires: { provider: "seo", note: "Coming with the SEO area" },
-    scheduledScope: "Search performance (once the SEO area is connected)",
+    requires: { provider: "seo", note: "Needs the SEO area" },
+    scheduledScope: "The latest finished site audit (skipped when there is no new audit)",
   },
 };
 

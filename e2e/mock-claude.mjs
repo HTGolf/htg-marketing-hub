@@ -229,6 +229,7 @@ function agentTurn(body) {
   const itemId = /"item_id":"([0-9a-f-]{36})"/.exec(task)?.[1] ?? null;
   const latest = textOf(messages[messages.length - 1]?.content);
   const steps = messages.filter((m) => m.role === "assistant").length;
+  const seo = tools.has("get_seo_audit") && !tools.has("get_performance");
   const report = () => ({
     content: [
       { type: "text", text: "Saving the report." },
@@ -237,15 +238,19 @@ function agentTurn(body) {
         id: rid("toolu_"),
         name: "submit_report",
         input: {
-          summary: itemId ? "The item is close to ready; the deliverables were the gap." : "Ads held steady this week; one calendar gap is worth filling.",
-          findings: [
+          summary: seo
+            ? "Fix the pages blocked from search first; the rest are small."
+            : itemId ? "The item is close to ready; the deliverables were the gap." : "Ads held steady this week; one calendar gap is worth filling.",
+          findings: seo ? [
+            { title: "Pages blocked from search", detail: "The audit found pages that search engines are told to skip.", source: "get_seo_audit (latest audit)" },
+          ] : [
             {
               title: itemId ? "Deliverables are not set" : "Spend and sales are in the summary",
               detail: itemId ? "The brief has a goal but no list of what to deliver." : "Ad spend and Shopify sales came from the last 7 days.",
               source: itemId ? "get_item (this item)" : "get_performance (last 7 days)",
             },
           ],
-          next_steps: "Approve or dismiss the proposed change.",
+          next_steps: seo ? "Start with the critical issue." : "Approve or dismiss the proposed change.",
         },
       },
     ],
@@ -257,7 +262,9 @@ function agentTurn(body) {
       ? { name: "get_item", input: { id: itemId } }
       : tools.has("get_performance")
         ? { name: "get_performance", input: { range: "7d" } }
-        : { name: "list_calendar", input: { from: "2027-01-01", to: "2027-01-31" } };
+        : seo
+          ? { name: "get_seo_audit", input: {} }
+          : { name: "list_calendar", input: { from: "2027-01-01", to: "2027-01-31" } };
     return { content: [{ type: "text", text: "Looking at the data first." }, { type: "tool_use", id: rid("toolu_"), ...call }], stop_reason: "tool_use" };
   }
   if (steps === 1) {
