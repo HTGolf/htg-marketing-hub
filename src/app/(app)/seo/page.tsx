@@ -1,0 +1,123 @@
+import { AuditRunner } from "@/components/seo/audit-runner";
+import { DiffPanel, History, IssueList, ScoreCard, SiteChecks } from "@/components/seo/audit-results";
+import { SeoSetup, SeoTabs } from "@/components/seo/seo-tabs";
+import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
+import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
+import { readSeoConfig } from "@/lib/seo/config";
+import { diffAudits } from "@/lib/seo/diff";
+import { loadAuditOverview } from "@/lib/seo/store";
+import { CATEGORY_ORDER, type Category } from "@/lib/seo/types";
+import { getSuggestionState } from "@/lib/suggestions";
+import { SEO_SCOPE_KEY, seoInput } from "@/lib/suggestions/scopes/seo";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "SEO" };
+
+/** Shows the saved audit only. Nothing is fetched from the site until someone presses Run audit. */
+export default async function SeoPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
+  const { category: rawCategory } = await searchParams;
+  const category = CATEGORY_ORDER.find((c) => c === rawCategory) ?? null;
+  const cfg = readSeoConfig();
+  const supabase = await createClient();
+  const overview = await loadAuditOverview(supabase);
+
+  const header = (actions?: React.ReactNode) => (
+    <PageHeader
+      eyebrow="SEO"
+      title="Site audit"
+      description={
+        cfg.ok
+          ? `Checks ${cfg.siteUrl} for search problems: up to ${cfg.maxPages} pages, its robots.txt and sitemap. It runs only when you press the button, and costs nothing.`
+          : "Checks the store for search problems, page by page."
+      }
+      actions={actions}
+    />
+  );
+
+  if (!overview.ok && overview.missing) {
+    return (
+      <div>
+        {header()}
+        <SeoTabs current="/seo" />
+        <div data-testid="seo-missing">
+          <Banner tone="info" role="status">
+            {overview.message}
+          </Banner>
+        </div>
+      </div>
+    );
+  }
+
+  if (!cfg.ok) {
+    return (
+      <div>
+        {header()}
+        <SeoTabs current="/seo" />
+        <SeoSetup title="The site audit isn't set up yet" testId="seo-not-set-up">
+          <p>{cfg.message}</p>
+          <p>
+            Use the store&apos;s public address, for example <code className="kbd">https://www.yourstore.com</code>. Optional:{" "}
+            <code className="kbd">SEO_MAX_PAGES</code> (default 40, at most 150).
+          </p>
+        </SeoSetup>
+      </div>
+    );
+  }
+
+  if (!overview.ok) {
+    return (
+      <div>
+        {header()}
+        <SeoTabs current="/seo" />
+        <Banner tone="error" role="alert">
+          Couldn&apos;t load the audit: {overview.message}
+        </Banner>
+      </div>
+    );
+  }
+
+  const { latest, previous, history, running } = overview.data;
+  const diff = latest && previous ? diffAudits(previous.issues, latest.issues) : null;
+  // Saved suggestions only (reads the table and compares hashes; never calls a model).
+  const { data: auth } = await supabase.auth.getUser();
+  const suggestions = latest
+    ? await getSuggestionState(supabase, "seo", SEO_SCOPE_KEY, { userId: auth.user?.id ?? null, input: seoInput(latest) })
+    : null;
+
+  return (
+    <div>
+      {header(<AuditRunner initial={running} hasResults={Boolean(latest)} />)}
+      <SeoTabs current="/seo" />
+      {latest ? (
+        <>
+          <ScoreCard audit={latest} />
+          {suggestions ? (
+            <SuggestionsPanel
+              scope="seo"
+              scopeKey={SEO_SCOPE_KEY}
+              initial={suggestions}
+              aiConfigured={isAiConfigured()}
+              aiNotConnectedMessage={AI_NOT_CONNECTED_MESSAGE}
+              intro="What to fix first for search, from the latest audit's scores and issues only."
+              busyText="Reading the audit and writing suggestions…"
+              className="mt-8"
+            />
+          ) : null}
+          <section aria-labelledby="site-title" className="mt-10">
+            <SectionHeading id="site-title" title="Site checks" />
+            <SiteChecks audit={latest} />
+          </section>
+          {diff && previous ? <DiffPanel diff={diff} previousDate={previous.started_at} /> : null}
+          <IssueList audit={latest} category={category as Category | null} />
+          <History runs={history} />
+        </>
+      ) : (
+        <SeoSetup title="No audit yet" testId="seo-no-audit">
+          <p>Press Run audit to check the site. It takes a minute or two; keep the page open while it runs.</p>
+        </SeoSetup>
+      )}
+    </div>
+  );
+}

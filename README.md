@@ -41,6 +41,10 @@ Environment variables (never commit real values):
 | `CRON_SECRET` | Optional, for scheduled agent runs. Any long random string (e.g. `openssl rand -hex 32`). Vercel Cron sends it as `Authorization: Bearer <secret>`; the cron route refuses every request without it |
 | `METRICS_TIME_ZONE` | Optional. The day boundary for sales and ads numbers. Defaults to `America/Los_Angeles` |
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
+| `SEO_SITE_URL` | Optional. The store's public https address for the SEO site audit, e.g. `https://www.harrytaylorgolf.com`. See [SEO](#seo) |
+| `SEO_MAX_PAGES` | Optional. Pages per audit, default 40, never more than 150 |
+| `SEO_STEP_SECONDS` | Optional. Seconds of crawling per audit request, default 30 (2 to 30). Lower it only if your host's function time limit is under about 45 seconds |
+| `GSC_SITE_URL`, `GSC_CLIENT_EMAIL`, `GSC_PRIVATE_KEY` | Reserved for a future Google Search Console connection. Not used yet |
 
 The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows
 "AI isn't connected yet" and the Settings page says the AI connection is missing.
@@ -172,6 +176,74 @@ the first message; delete asks first). Replies stream in; Stop ends one early.
 **Setup:** run `supabase/migrations/0003_assistant.sql` in the Supabase SQL editor (safe to run again). It adds
 `assistant_conversations` and `assistant_messages` with row level security that limits each row to its owner.
 Until it is run, the Assistant page says it is not set up yet.
+
+## SEO
+
+`/seo` has three tabs. Nothing on them calls the AI or fetches the store when the page opens: every audit, AI draft
+and link check runs only when someone presses its button, and the saved result is what the page shows afterwards.
+
+**Setup:** run `supabase/migrations/0006_seo.sql` in the Supabase SQL editor (safe to run again). It adds `seo_audits`,
+`seo_questions`, `seo_question_results`, `seo_press_releases` and `seo_backlinks`, with the same access as the other
+team tables (signed-in users read and write, anon nothing). Until it is run the SEO pages say they are not set up yet.
+Then add `SEO_SITE_URL` in Vercel (https only, the live store domain, not the `.myshopify.com` address) and redeploy.
+
+### Site audit (no AI, no cost)
+
+**Run audit** crawls the site from the server: robots.txt, the sitemap (following a sitemap index one level), then up
+to `SEO_MAX_PAGES` pages, sitemap pages first and then internal links. Links with a query string (filters, variants)
+and anything robots.txt disallows are skipped. Three requests at a time, 8 seconds per request, and it identifies
+itself with a plain generic user agent. The work is split into steps of about 30 seconds: the browser calls
+`/api/seo/audits/<id>/step` until it is done, and progress is saved in the database after every step, so no request
+comes close to Vercel's time limit. Keep the page open while it runs; a run that was interrupted shows **Continue
+audit**. Two tabs can't run the same step (an optimistic lock in the row).
+
+Checks per page: status and redirect chains, title and meta description (present, length, duplicates), one H1,
+heading order, canonical, noindex/nosnippet, images without alt, Open Graph and X card tags, JSON-LD (parses, and
+Product, Organization, BreadcrumbList and FAQPage have their key fields), lang, viewport, hreflang, thin content,
+mixed content, HTML size and response time. Internal links and sitemap addresses that were not crawled are status
+checked (up to 100). Site-wide: robots.txt present and not blocking everything, sitemap present, http to https
+redirect, www and non-www agreeing, llms.txt (informational only), and which AI crawlers (GPTBot, OAI-SearchBot,
+ClaudeBot, PerplexityBot, Google-Extended) robots.txt blocks.
+
+Score: five categories (Technical 30%, On-page content 25%, Links 15%, Structured data 15%, AI search readiness 15%)
+each start at 100; every issue takes off up to 25 (critical), 10 (warning) or 3 (info) points, scaled from 40% to 100%
+by the share of pages affected. The page explains this under "How the score works". Each issue has a plain "why it
+matters" and "how to fix" (`src/lib/seo/rules.ts`). The last 20 runs are kept, with a score trend, a comparison
+with the previous run (fixed, new, still open) and a CSV export per run. Below the score, **How to improve** (the saved AI
+suggestions panel, scope `seo`) suggests what to fix first from the latest audit's scores and top issues; it is
+written only when someone presses Get suggestions.
+
+Safety: the audit only fetches https addresses on the configured site's own origin, follows redirects one hop at a
+time and refuses any that leave it, refuses IP addresses and hosts that resolve to private, loopback or link-local
+addresses, reads at most 2 MB of a response and only parses HTML (scripts never run). Known limit: the DNS check and
+the request are separate lookups, so a host that changes its DNS answer in between is not caught.
+
+### Search and AI
+
+**Google results** shows "not connected": real query data needs Google Search Console, which is not connected yet
+(`src/lib/seo/search-console.ts` is the place for it). The hub never scrapes Google. **AI search readiness** repeats
+the audit's AI checks. **Tracked questions** is a list of questions shoppers might ask an AI assistant; the team asks
+them by hand now and then and logs the date, engine, whether HTG was mentioned and notes. Nothing queries AI engines.
+
+### Press and backlinks
+
+Create a press release from a marketing item or from a few lines about the news. **Draft with AI** makes one call on
+the cheapest model (logged in `ai_usage` as `press`, under the spend cap), and the result is saved: headline (under 100
+characters), subheadline, dateline, a 400 to 600 word body, suggested links (only pages the latest audit found on the
+site) and five keywords. Quotes are never written by the model; any quotation of five or more words is replaced with
+`[QUOTE FROM HARRY TAYLOR]` for the owner to fill in, and the editor lists sentences with numbers or strong claims to
+check. "About Harry Taylor Golf" is built from the brand vision, not by the AI. Everything is editable. **Copy for
+BrandPush** copies clean text and **Download .txt** saves it; the hub never submits anything.
+
+The tracker records status (draft, submitted, published), date, cost, package and report link, and the backlinks the
+release produced, entered one at a time or pasted (one per line: address, outlet, date, yes/no). **Check links** opens
+up to 15 of them (least recently checked first) under the same safety rules as the audit, but for any public https
+site, and records whether the page is live, still links to the store, and whether that link is nofollow, sponsored or
+ugc. Totals: live links, followed links and total spend. Paid placements are usually marked sponsored or nofollow, and
+their effect on rankings is uncertain; the page says so.
+
+The Assistant can read the latest audit and the press releases (`get_seo_audit`, `list_press_releases`); it can't
+run an audit or change anything here.
 
 ## How to improve (saved AI suggestions)
 

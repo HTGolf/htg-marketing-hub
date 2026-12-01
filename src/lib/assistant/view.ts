@@ -46,6 +46,10 @@ export function activityLabel(name: string | null, input: Record<string, unknown
       return "Looked at an item's reference photos";
     case "list_suggestions":
       return "Read saved suggestions";
+    case "get_seo_audit":
+      return "Read the latest SEO audit";
+    case "list_press_releases":
+      return "Looked through press releases and backlinks";
     case "get_agent_report":
       return "Read an agent report";
     default:

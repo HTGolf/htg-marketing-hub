@@ -111,7 +111,7 @@ test("assistant: nav link, empty chat and starters", async () => {
   // Phones: Assistant is in the bottom tab bar; Settings moved to the account menu.
   await page.setViewportSize(MOBILE);
   const tabs = page.locator("nav[aria-label=Main]").last();
-  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Assistant", "Brand"]);
+  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Assistant", "SEO", "Brand"]);
   await page.getByLabel("Account").click();
   assert.ok(await page.getByRole("link", { name: "Settings" }).last().isVisible());
   await page.setViewportSize(DESKTOP);
@@ -153,7 +153,7 @@ test("assistant: answers a performance question with the live numbers", async ()
   assert.equal(reqs.length, 2, "one call to get the tool use, one to answer");
   for (const r of reqs) {
     assert.equal(r.body.model, "claude-sonnet-5-5");
-    assert.equal(r.body.tools.length, 13);
+    assert.equal(r.body.tools.length, 15);
     assert.deepEqual(r.body.system[0].cache_control, { type: "ephemeral" });
     assert.match(r.body.system[0].text, /BRAND VISION/);
     assert.match(r.body.system[1].text, /^Today is .*America\/Los_Angeles/);

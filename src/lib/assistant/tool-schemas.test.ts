@@ -5,7 +5,7 @@ const ID = "8b5b2b8e-1d4f-4c3a-9e1a-2f0f8c5d7a11";
 
 describe("tool input schemas", () => {
   it("keeps read and write tools apart, with no delete tools", () => {
-    expect(READ_TOOLS).toEqual(["get_performance", "list_items", "get_item", "list_calendar", "get_brand_vision", "list_item_photos", "list_suggestions", "get_agent_report"]);
+    expect(READ_TOOLS).toEqual(["get_performance", "list_items", "get_item", "list_calendar", "get_brand_vision", "list_item_photos", "list_suggestions", "get_seo_audit", "list_press_releases", "get_agent_report"]);
     expect(WRITE_TOOLS).toEqual(["create_item", "update_item", "create_calendar_entry", "update_calendar_entry", "generate_item_plan"]);
     expect(READ_TOOLS.some(isWriteTool)).toBe(false);
     expect(WRITE_TOOLS.some(isReadTool)).toBe(false);
