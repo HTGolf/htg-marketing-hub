@@ -35,7 +35,7 @@ async function timedFetch(url: string, init: RequestInit, onError: (kind: "timeo
 }
 
 /** Shopify answered but refused the query for lack of a scope or of protected customer data access. */
-class ShopifyAccessDenied extends SourceError {
+export class ShopifyAccessDenied extends SourceError {
   constructor() {
     super(shopifyErrorMessage("http", 403));
   }
@@ -72,7 +72,7 @@ async function accessToken(baseUrl: string, auth: ShopifyAuth): Promise<string> 
   return body.access_token;
 }
 
-async function graphql<T>(
+export async function graphql<T>(
   baseUrl: string,
   auth: ShopifyAuth,
   query: string,
@@ -125,7 +125,7 @@ const SCOPES = /* GraphQL */ `
 `;
 
 /** The app's granted scope handles, or null when they can't be read (never fails the caller). */
-async function grantedScopes(baseUrl: string, auth: ShopifyAuth): Promise<string[] | null> {
+export async function grantedScopes(baseUrl: string, auth: ShopifyAuth): Promise<string[] | null> {
   try {
     const data = await graphql<{ currentAppInstallation?: { accessScopes?: { handle?: string }[] } | null }>(baseUrl, auth, SCOPES, {});
     const list = data.currentAppInstallation?.accessScopes;

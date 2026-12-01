@@ -703,3 +703,216 @@ option {
     display: none;
   }
 }
+
+/*
+ * The printable SEO fix list (/seo/fix-list/print): a light paper document, like the PDF brief. Its print tokens
+ * live here and only here; nothing else uses them.
+ */
+.fixsheet {
+  --paper: #ffffff;
+  --ink: #141414;
+  --ink-2: #2e2e2c;
+  --ink-muted: #5d5f63;
+  --rule: #e6e3de;
+  --rule-strong: #d3cfc8;
+  --wash: #f6f5f2;
+  --mark: #bc133e;
+  --mark-soft: #fbecf0;
+  --caution: #8a4b00;
+  --caution-soft: #fdf3e2;
+  color-scheme: light;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fixsheet-page {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 32px 16px 48px;
+}
+.fixsheet a {
+  color: var(--mark);
+}
+.fixsheet h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.fixsheet h2 {
+  font-size: 16px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.fixsheet-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.fixsheet-actions button {
+  background: var(--mark);
+  color: var(--paper);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fixsheet-head {
+  border-bottom: 2px solid var(--mark);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+.fixsheet-eyebrow {
+  color: var(--mark);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.fixsheet-meta,
+.fixsheet-note,
+.fixsheet-foot {
+  color: var(--ink-muted);
+}
+.fixsheet-meta {
+  margin-top: 4px;
+}
+.fixsheet-note {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.fixsheet-foot {
+  margin-top: 24px;
+  font-size: 11px;
+}
+.fixsheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fixsheet-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--rule-strong);
+  padding: 6px 8px;
+}
+.fixsheet-table th:nth-child(1) {
+  width: 2.5rem;
+}
+.fixsheet-table th:nth-child(2) {
+  width: 3.25rem;
+}
+.fixsheet-table td {
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+  padding: 8px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.fixsheet-table tr {
+  break-inside: avoid;
+}
+.fixsheet-num {
+  font-weight: 700;
+  color: var(--ink);
+}
+.fixsheet-box {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--mark);
+}
+.fixsheet-problem {
+  color: var(--ink);
+  font-weight: 600;
+}
+.fixsheet-url {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.fixsheet-sev {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--wash);
+  color: var(--ink-2);
+}
+.fixsheet-sev-critical {
+  background: var(--mark-soft);
+  color: var(--mark);
+}
+.fixsheet-sev-warning {
+  background: var(--caution-soft);
+  color: var(--caution);
+}
+.fixsheet-section {
+  margin-top: 24px;
+  break-inside: avoid;
+}
+.fixsheet-section ul {
+  margin-top: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+@media (max-width: 640px) {
+  .fixsheet-table thead {
+    display: none;
+  }
+  .fixsheet-table,
+  .fixsheet-table tbody,
+  .fixsheet-table tr,
+  .fixsheet-table td {
+    display: block;
+    width: 100%;
+  }
+  .fixsheet-table tr {
+    display: grid;
+    grid-template-columns: 2rem 2rem minmax(0, 1fr);
+    border-bottom: 1px solid var(--rule);
+    padding: 8px 0;
+  }
+  .fixsheet-table td {
+    border: 0;
+    padding: 2px 4px;
+  }
+  .fixsheet-table td:nth-child(4) {
+    grid-column: 3;
+  }
+}
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html:has(.fixsheet),
+  body:has(.fixsheet) {
+    background: white !important;
+  }
+  body:has(.fixsheet)::before {
+    display: none;
+  }
+  .fixsheet-actions {
+    display: none;
+  }
+  .fixsheet-page {
+    max-width: none;
+    padding: 0;
+  }
+  .fixsheet a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
