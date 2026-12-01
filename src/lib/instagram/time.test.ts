@@ -46,3 +46,13 @@ describe("when a scheduled post goes out", () => {
     expect(checkEveryMinutes({})).toBeNull();
   });
 });
+
+describe("vercel.json", () => {
+  it("has the daily Instagram cron at the hour the pages promise", async () => {
+    const fs = await import("node:fs");
+    const config = JSON.parse(fs.readFileSync(new URL("../../../vercel.json", import.meta.url), "utf8")) as { crons: { path: string; schedule: string }[] };
+    const { INSTAGRAM_CRON_SCHEDULE, INSTAGRAM_CRON_HOUR_UTC } = await import("./time");
+    expect(config.crons).toContainEqual({ path: "/api/cron/instagram", schedule: INSTAGRAM_CRON_SCHEDULE });
+    expect(INSTAGRAM_CRON_SCHEDULE).toBe(`0 ${INSTAGRAM_CRON_HOUR_UTC} * * *`);
+  });
+});

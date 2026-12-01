@@ -1,5 +1,8 @@
 /** Shapes shared by the Instagram pages, API routes and the publisher. */
 
+/** Private storage bucket for originals and the rendered JPEGs (migration 0008). */
+export const INSTAGRAM_BUCKET = "instagram-media";
+
 export const POST_FORMATS = ["feed", "carousel", "reel"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
 

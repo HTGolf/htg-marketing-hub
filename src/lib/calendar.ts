@@ -3,6 +3,7 @@
  * Everything works on plain calendar dates ("2026-12-13"), never on time-zone-shifted Date objects.
  * Weeks start on Sunday (US).
  */
+import { teamDate } from "@/lib/agents/schedule";
 import type { Channel, EntryStatus } from "@/lib/constants";
 
 export interface YearMonth {
@@ -10,10 +11,10 @@ export interface YearMonth {
   month: number; // 1-12
 }
 
-/** One thing on the calendar: a stored entry or a shoot derived from a marketing item. */
+/** One thing on the calendar: a stored entry, a shoot derived from a marketing item, or an Instagram post. */
 export interface CalItem {
   key: string;
-  kind: "entry" | "shoot";
+  kind: "entry" | "shoot" | "instagram";
   title: string;
   channel: Channel | "Shoot";
   start: string;
@@ -23,6 +24,8 @@ export interface CalItem {
   /** Linked or source marketing item. */
   itemId?: string | null;
   entryId?: string;
+  /** Instagram post id (kind "instagram"). */
+  postId?: string;
 }
 
 export interface CalendarEntryRow {
@@ -251,6 +254,38 @@ export function shootsToItems(items: ShootSource[]): CalItem[] {
       end: i.shoot_date,
       itemId: i.id,
     }));
+}
+
+export interface InstagramCalSource {
+  id: string;
+  caption: string;
+  status: "scheduled" | "publishing" | "published" | string;
+  /** Scheduled time, or when it was published (an instant). */
+  at: string;
+}
+
+/**
+ * Scheduled and published Instagram posts on the day they go out in the team's time zone (Los Angeles), under
+ * Organic social. Derived at render time, never stored as calendar entries.
+ */
+export function instagramToItems(posts: InstagramCalSource[]): CalItem[] {
+  return posts
+    .filter((p) => p.at && !Number.isNaN(Date.parse(p.at)))
+    .map((p) => {
+      const day = teamDate(new Date(p.at));
+      const words = p.caption.replace(/\s+/g, " ").trim();
+      const snippet = words.length > 40 ? `${words.slice(0, 40).replace(/\s+\S*$/, "")}…` : words;
+      return {
+        key: `instagram:${p.id}`,
+        kind: "instagram" as const,
+        title: `Instagram: ${snippet || "post"}`,
+        channel: "Organic social" as const,
+        start: day,
+        end: day,
+        status: p.status === "published" ? ("Live" as const) : ("Planned" as const),
+        postId: p.id,
+      };
+    });
 }
 
 /** The next `limit` dated things from `today` on (items already under way count), soonest first. */

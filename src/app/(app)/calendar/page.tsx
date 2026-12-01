@@ -3,6 +3,7 @@ import { Banner, PageHeader } from "@/components/ui/page-header";
 import { CALENDAR_SETUP_MESSAGE, parseMonthParam, monthKey } from "@/lib/calendar";
 import { CHANNEL_FILTERS } from "@/lib/constants";
 import { loadEntries } from "@/lib/calendar-data";
+import { calendarPosts } from "@/lib/instagram/store";
 import { todayIso } from "@/lib/format";
 import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
 import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
@@ -24,10 +25,12 @@ export default async function CalendarPage({
   const ym = parseMonthParam(params.month, today);
   const channel = CHANNEL_FILTERS.find((c) => c === params.channel) ?? null;
 
-  const [result, { data: items, error: itemsError }, { data: auth }] = await Promise.all([
+  const [result, { data: items, error: itemsError }, { data: auth }, posts] = await Promise.all([
     loadEntries(supabase),
     supabase.from("marketing_items").select("id,title,shoot_date").order("title", { ascending: true }),
     supabase.auth.getUser(),
+    // Scheduled and published Instagram posts (none when migration 0008 hasn't run).
+    calendarPosts(supabase),
   ]);
 
   if (!result.ok && result.missing) {
@@ -67,6 +70,7 @@ export default async function CalendarPage({
         today={today}
         entries={result.ok ? result.entries : []}
         items={itemRows}
+        posts={posts}
       />
       {suggestions ? (
         <SuggestionsPanel

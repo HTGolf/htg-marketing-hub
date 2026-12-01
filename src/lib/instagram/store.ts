@@ -8,9 +8,9 @@ import { EXTENSION, type AllowedImageType } from "@/lib/photos";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { finalKey, renderFinal } from "./render";
 import { VIEW_URL_TTL, normalizeCrop } from "./rules";
-import type { MediaRow, MediaView, PostRow, PostView } from "./types";
+import { INSTAGRAM_BUCKET, type MediaRow, type MediaView, type PostRow, type PostView } from "./types";
 
-export const INSTAGRAM_BUCKET = "instagram-media";
+export { INSTAGRAM_BUCKET };
 export const INSTAGRAM_SETUP_MESSAGE = "Instagram posts aren't set up yet. Run migration 0008 in Supabase.";
 
 export const POST_COLUMNS =

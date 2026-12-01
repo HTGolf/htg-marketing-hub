@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signOut } from "@/app/login/actions";
-import { AgentIcon, PlusIcon, SettingsIcon, SignOutIcon, SparkIcon, UserIcon } from "@/components/ui/icons";
+import { AgentIcon, InstagramIcon, PlusIcon, SettingsIcon, SignOutIcon, SparkIcon, UserIcon } from "@/components/ui/icons";
 import { Mark } from "./wordmark";
 
 const SECTIONS: { prefix: string; label: string }[] = [
@@ -13,6 +13,7 @@ const SECTIONS: { prefix: string; label: string }[] = [
   { prefix: "/items", label: "Items" },
   { prefix: "/calendar", label: "Calendar" },
   { prefix: "/assistant", label: "Assistant" },
+  { prefix: "/instagram", label: "Instagram" },
   { prefix: "/agents", label: "Agents" },
   { prefix: "/brand", label: "Brand vision" },
   { prefix: "/settings", label: "Settings" },
@@ -128,6 +129,11 @@ function AccountMenu({ email }: { email: string }) {
         </div>
         {/* A full page load, so the menu closes behind it. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load closes the menu, like Settings below */}
+        <a href="/instagram" className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-fg hover:bg-panel-2">
+          <InstagramIcon size={17} className="text-muted" />
+          Instagram
+        </a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load closes the menu */}
         <a href="/agents" className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-fg hover:bg-panel-2">
           <AgentIcon size={17} className="text-muted" />
           Agents

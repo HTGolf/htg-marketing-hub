@@ -14,6 +14,7 @@ import {
   monthLabel,
   parseMonthParam,
   shiftMonth,
+  instagramToItems,
   shootsToItems,
   spanDays,
   upNext,
@@ -207,5 +208,18 @@ describe("missing table detection", () => {
     expect(isMissingTableError({ message: "Could not find the table 'public.calendar_entries' in the schema cache" })).toBe(true);
     expect(isMissingTableError({ code: "23505", message: "duplicate" })).toBe(false);
     expect(isMissingTableError(null)).toBe(false);
+  });
+});
+
+describe("instagram posts on the calendar", () => {
+  it("places each post on its Los Angeles date under Organic social", () => {
+    const [late, live] = instagramToItems([
+      { id: "a", caption: "Late night drop of the new wedges for the whole team to see", status: "scheduled", at: "2026-12-03T06:30:00Z" },
+      { id: "b", caption: "", status: "published", at: "2026-12-03T18:00:00Z" },
+    ]);
+    // 06:30 UTC is 22:30 the evening before in Los Angeles.
+    expect(late).toMatchObject({ key: "instagram:a", kind: "instagram", channel: "Organic social", start: "2026-12-02", end: "2026-12-02", status: "Planned", postId: "a" });
+    expect(late.title).toBe("Instagram: Late night drop of the new wedges for…");
+    expect(live).toMatchObject({ start: "2026-12-03", status: "Live", title: "Instagram: post" });
   });
 });

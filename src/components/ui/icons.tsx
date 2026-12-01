@@ -248,3 +248,10 @@ export const CopyIcon = (p: IconProps) => (
     <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
   </Base>
 );
+export const InstagramIcon = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+    <circle cx="12" cy="12" r="3.9" />
+    <circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" />
+  </Base>
+);
