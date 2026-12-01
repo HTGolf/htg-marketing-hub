@@ -207,13 +207,23 @@ export interface BacklinkInput {
   dofollow: Dofollow;
 }
 
+/** Backlinks are https pages; plain http only for the local mock site in end-to-end tests (SEO_ALLOW_LOCAL). */
+export function isTrackableUrl(s: string, allowLocal = false): boolean {
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" || (allowLocal && u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 const isoDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null);
 
 /**
  * One backlink per line: URL, outlet, date (YYYY-MM-DD), dofollow (yes/no). Tabs or commas; everything but the
  * URL is optional. Lines that don't start with an https address are skipped and reported.
  */
-export function parseBacklinkBulk(text: string): { rows: BacklinkInput[]; skipped: string[] } {
+export function parseBacklinkBulk(text: string, opts: { allowLocal?: boolean } = {}): { rows: BacklinkInput[]; skipped: string[] } {
   const rows: BacklinkInput[] = [];
   const skipped: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -221,13 +231,7 @@ export function parseBacklinkBulk(text: string): { rows: BacklinkInput[]; skippe
     if (!line) continue;
     const cells = (line.includes("\t") ? line.split("\t") : line.split(",")).map((c) => c.trim());
     const url = cells[0];
-    let ok = false;
-    try {
-      ok = new URL(url).protocol === "https:";
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
+    if (!isTrackableUrl(url, opts.allowLocal)) {
       if (!/^url\b/i.test(line)) skipped.push(line.slice(0, 120));
       continue;
     }

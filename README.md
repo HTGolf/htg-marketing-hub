@@ -41,6 +41,7 @@ Environment variables (never commit real values):
 | `APP_TIME_ZONE` | Optional. Decides what "today" is for countdowns like "in 13 days". Defaults to `America/New_York` |
 | `SEO_SITE_URL` | Optional. The store's public https address for the SEO site audit, e.g. `https://www.harrytaylorgolf.com`. See [SEO](#seo) |
 | `SEO_MAX_PAGES` | Optional. Pages per audit, default 40, never more than 150 |
+| `SEO_STEP_SECONDS` | Optional. Seconds of crawling per audit request, default 30 (2 to 30). Lower it only if your host's function time limit is under about 45 seconds |
 | `GSC_SITE_URL`, `GSC_CLIENT_EMAIL`, `GSC_PRIVATE_KEY` | Reserved for a future Google Search Console connection. Not used yet |
 
 The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows

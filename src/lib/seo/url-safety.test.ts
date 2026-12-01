@@ -149,6 +149,8 @@ describe("readSeoConfig", () => {
     });
     expect(readSeoConfig({ SEO_SITE_URL: "https://example.com", SEO_MAX_PAGES: "999" })).toMatchObject({ maxPages: 150 });
     expect(readSeoConfig({ SEO_SITE_URL: "https://example.com", SEO_MAX_PAGES: "nope" })).toMatchObject({ maxPages: 40 });
-    expect(readSeoConfig({ SEO_SITE_URL: "http://127.0.0.1:3000", SEO_ALLOW_LOCAL: "1" })).toMatchObject({ ok: true, allowLocal: true });
+    expect(readSeoConfig({ SEO_SITE_URL: "http://127.0.0.1:3000", SEO_ALLOW_LOCAL: "1" })).toMatchObject({ ok: true, allowLocal: true, stepMs: 30_000 });
+    expect(readSeoConfig({ SEO_SITE_URL: "https://example.com", SEO_STEP_SECONDS: "1" })).toMatchObject({ stepMs: 2000 });
+    expect(readSeoConfig({ SEO_SITE_URL: "https://example.com", SEO_STEP_SECONDS: "90" })).toMatchObject({ stepMs: 30_000 });
   });
 });

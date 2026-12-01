@@ -268,11 +268,20 @@ async function checkLink(url: string, cfg: Cfg, deps: StepDeps) {
 export async function runStep(state: CrawlState, cfg: Cfg, deps: StepDeps = {}): Promise<CrawlState> {
   const now = deps.now ?? Date.now;
   const deadline = now() + (deps.budgetMs ?? STEP_BUDGET_MS);
-  // Only start a request if it can finish (time out) before the deadline.
-  const room = () => now() + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS) < deadline;
+  // Only start a request if it can finish (time out) before the deadline. Every step does at least one
+  // batch, so a run always moves forward even with a very small budget.
+  let first = true;
+  const room = () => {
+    if (first) {
+      first = false;
+      return true;
+    }
+    return now() + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS) < deadline;
+  };
 
   if (state.phase === "site") {
     await sitePhase(state, cfg, deps);
+    first = false;
   }
   while (state.phase === "pages" && room()) {
     if (!state.queue.length || state.pages.length >= cfg.maxPages) {

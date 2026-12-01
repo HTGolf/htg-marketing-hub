@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isMissingTableError } from "@/lib/calendar";
-import { readSeoConfig } from "@/lib/seo/config";
+import { allowLocal, readSeoConfig } from "@/lib/seo/config";
 import { CONTACT_PLACEHOLDER, buildBoilerplate, parseBacklinkBulk } from "@/lib/seo/press";
 import { backlinkSchema, pressEditSchema, questionResultSchema, questionSchema, trackerSchema } from "@/lib/seo/press-data";
 import { SEO_SETUP_MESSAGE } from "@/lib/seo/store";
@@ -85,7 +85,7 @@ export async function addBacklinks(pressId: string, formData: FormData): Promise
   let rows: z.output<typeof backlinkSchema>[] = [];
   let skipped: string[] = [];
   if (bulk) {
-    const parsed = parseBacklinkBulk(bulk);
+    const parsed = parseBacklinkBulk(bulk, { allowLocal: allowLocal() });
     rows = parsed.rows;
     skipped = parsed.skipped;
     if (!rows.length) return { error: "No https links found. Put one link per line, starting with https://.", skipped };

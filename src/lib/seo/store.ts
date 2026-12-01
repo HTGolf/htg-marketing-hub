@@ -168,7 +168,7 @@ export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, 
 
   let state: CrawlState = r.state ?? initialState();
   try {
-    state = await runStep(state, cfg, deps);
+    state = await runStep(state, cfg, { budgetMs: cfg.stepMs, ...deps });
   } catch (e) {
     console.error("[seo] audit step failed", e instanceof Error ? e.name : typeof e);
     return save({ status: "failed", state: null, error: "The audit stopped because of an unexpected error. Run it again." });

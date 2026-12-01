@@ -6,8 +6,9 @@ import { z } from "zod";
 import { isMissingTableError } from "@/lib/calendar";
 import type { ServerSupabase } from "@/lib/supabase/server";
 import { allowLocal } from "./config";
-import { DOFOLLOW_VALUES, PRESS_STATUSES, findLinkToSite, type BacklinkRow, type PressRelease } from "./press";
+import { DOFOLLOW_VALUES, PRESS_STATUSES, findLinkToSite, isTrackableUrl, type BacklinkRow, type PressRelease } from "./press";
 import { SEO_SETUP_MESSAGE, type Loaded } from "./store";
+import { AI_ENGINES, type QuestionResultRow, type QuestionRow } from "./questions";
 import { safeFetch, type Lookup } from "./url-safety";
 
 export const PRESS_COLUMNS =
@@ -76,13 +77,7 @@ export const backlinkSchema = z.object({
     .string()
     .trim()
     .max(2000)
-    .refine((s) => {
-      try {
-        return new URL(s).protocol === "https:";
-      } catch {
-        return false;
-      }
-    }, "Each link must be a full https:// address"),
+    .refine((s) => isTrackableUrl(s, allowLocal()), "Each link must be a full https:// address"),
   outlet: text(200).default(""),
   found_on: z
     .string()
@@ -145,23 +140,6 @@ export async function checkPressBacklinks(supabase: ServerSupabase, pressId: str
 }
 
 // ---------------------------------------------------------------- tracked questions
-
-export const AI_ENGINES = ["ChatGPT", "Google AI Overviews", "Gemini", "Perplexity", "Claude", "Copilot", "Other"] as const;
-
-export interface QuestionRow {
-  id: string;
-  question: string;
-  created_at: string;
-}
-export interface QuestionResultRow {
-  id: string;
-  question_id: string;
-  checked_on: string;
-  engine: (typeof AI_ENGINES)[number];
-  mentioned: boolean;
-  notes: string;
-  created_at: string;
-}
 
 export async function listQuestions(supabase: ServerSupabase): Promise<Loaded<{ questions: QuestionRow[]; results: QuestionResultRow[] }>> {
   const [{ data: q, error }, { data: r, error: e2 }] = await Promise.all([

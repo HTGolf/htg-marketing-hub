@@ -163,7 +163,7 @@ describe("CSV export", () => {
 });
 
 describe("crawler steps", () => {
-  const cfg = { ok: true as const, siteUrl: `${ORIGIN}/`, origin: ORIGIN, host: "shop.example.com", maxPages: 4, allowLocal: false };
+  const cfg = { ok: true as const, siteUrl: `${ORIGIN}/`, origin: ORIGIN, host: "shop.example.com", maxPages: 4, allowLocal: false, stepMs: 30_000 };
   const htmlPage = (title: string, links: string[]) =>
     `<html lang="en"><head><title>${title}</title></head><body><h1>${title}</h1>${links.map((l) => `<a href="${l}">x</a>`).join("")}</body></html>`;
   const site: Record<string, { status: number; body?: string; type?: string; location?: string }> = {

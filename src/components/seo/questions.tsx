@@ -6,7 +6,7 @@ import { addQuestion, addQuestionResult, deleteQuestion } from "@/app/(app)/seo/
 import { PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { formatShortDate } from "@/lib/format";
-import { AI_ENGINES, type QuestionResultRow, type QuestionRow } from "@/lib/seo/press-data";
+import { AI_ENGINES, type QuestionResultRow, type QuestionRow } from "@/lib/seo/questions";
 
 /**
  * Questions customers might ask an AI assistant, with results the team checks by hand and logs here.
