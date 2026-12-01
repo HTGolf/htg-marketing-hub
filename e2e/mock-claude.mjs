@@ -115,11 +115,13 @@ function pressDraft(body) {
 let suggestionCalls = 0;
 function suggestionsFor(text) {
   suggestionCalls += 1;
-  const scope = /calendar/i.test(text.split("\n")[0]) ? "calendar" : /marketing item/i.test(text.split("\n")[0]) ? "item" : "home";
+  const first = text.split("\n")[0];
+  const scope = /calendar/i.test(first) ? "calendar" : /marketing item/i.test(first) ? "item" : /site audit/i.test(first) ? "seo" : "home";
   const lead = {
     home: { title: "Lift return toward the $6 goal", why: "Return per $1 is below the $6 goal for this range." },
     item: { title: "Name the audience in the brief", why: "The brief has a goal but no audience yet." },
     calendar: { title: "Fill the empty weeks", why: "Several of the next eight weeks have nothing planned." },
+    seo: { title: "Fix the missing page titles first", why: "Missing titles are the top critical issue in the audit." },
   }[scope];
   return {
     enough_data: true,

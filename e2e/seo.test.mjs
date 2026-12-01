@@ -37,6 +37,7 @@ const MOBILE = { width: 390, height: 844 };
 let browser, context, page;
 const state = async () => (await fetch(`${SUPABASE}/__state`)).json();
 const claudeRequests = async () => (await fetch(`${CLAUDE}/__requests`)).json();
+const suggestionCalls = async () => (await claudeRequests()).filter((r) => "enough_data" in (r.body.output_config?.format?.schema?.properties ?? {}));
 const pressCalls = async () => (await claudeRequests()).filter((r) => "headline" in (r.body.output_config?.format?.schema?.properties ?? {}));
 const siteRequests = async (clear = false) => (await fetch(`${SITE}/__requests${clear ? "?clear=1" : ""}`)).json();
 const setTable = (name, missing) => fetch(`${SUPABASE}/__table?name=${name}&missing=${missing ? 1 : 0}`, { method: "POST" });
@@ -238,6 +239,28 @@ test("seo: CSV export of the issue list", async () => {
   assert.equal(lines[0], "Severity,Category,Issue,Address,Detail,Why it matters,How to fix");
   assert.ok(lines.some((l) => l.startsWith("critical,Links,Links to pages that don't work,") && l.includes("/pages/new-broken")));
   assert.ok(lines.length > 15);
+});
+
+test("seo: How to improve on the audit tab is generated only on a button press and then read back", async () => {
+  const before = (await suggestionCalls()).length;
+  await page.goto(`${BASE}/seo`);
+  const panel = page.getByTestId("suggestions-seo");
+  await panel.waitFor();
+  assert.equal(await panel.getAttribute("data-state"), "empty");
+  assert.equal((await suggestionCalls()).length, before, "opening the page never calls the model");
+  await panel.getByTestId("suggestions-get").click();
+  await panel.getByTestId("suggestions-list").waitFor();
+  const prompt = (await suggestionCalls()).at(-1).body.messages[0].content;
+  assert.match(prompt.split("\n")[0], /latest site audit/);
+  assert.match(prompt, /"score_out_of_100":\d+/);
+  assert.match(prompt, /"top_issues":\[\{"issue":"[^"]+","severity":"critical"[^}]*"pages_affected":\d+/);
+  assert.match(await panel.innerText(), /Fix the missing page titles first/);
+  await page.reload();
+  await panel.getByTestId("suggestions-list").waitFor();
+  assert.equal(await panel.getAttribute("data-state"), "saved");
+  assert.equal((await suggestionCalls()).length, before + 1);
+  const row = (await state()).ai_suggestions.find((r) => r.scope === "seo");
+  assert.equal(row.scope_key, "latest");
 });
 
 test("seo: Search and AI shows Search Console as not connected, AI readiness and tracked questions", async () => {

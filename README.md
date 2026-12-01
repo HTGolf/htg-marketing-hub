@@ -207,7 +207,9 @@ Score: five categories (Technical 30%, On-page content 25%, Links 15%, Structure
 each start at 100; every issue takes off up to 25 (critical), 10 (warning) or 3 (info) points, scaled from 40% to 100%
 by the share of pages affected. The page explains this under "How the score works". Each issue has a plain "why it
 matters" and "how to fix" (`src/lib/seo/rules.ts`). The last 20 runs are kept, with a score trend, a comparison
-with the previous run (fixed, new, still open) and a CSV export per run.
+with the previous run (fixed, new, still open) and a CSV export per run. Below the score, **How to improve** (the saved AI
+suggestions panel, scope `seo`) suggests what to fix first from the latest audit's scores and top issues; it is
+written only when someone presses Get suggestions.
 
 Safety: the audit only fetches https addresses on the configured site's own origin, follows redirects one hop at a
 time and refuses any that leave it, refuses IP addresses and hosts that resolve to private, loopback or link-local

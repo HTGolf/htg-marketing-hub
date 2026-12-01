@@ -1,11 +1,15 @@
 import { AuditRunner } from "@/components/seo/audit-runner";
 import { DiffPanel, History, IssueList, ScoreCard, SiteChecks } from "@/components/seo/audit-results";
 import { SeoSetup, SeoTabs } from "@/components/seo/seo-tabs";
+import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
+import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
 import { readSeoConfig } from "@/lib/seo/config";
 import { diffAudits } from "@/lib/seo/diff";
 import { loadAuditOverview } from "@/lib/seo/store";
 import { CATEGORY_ORDER, type Category } from "@/lib/seo/types";
+import { getSuggestionState } from "@/lib/suggestions";
+import { SEO_SCOPE_KEY, seoInput } from "@/lib/suggestions/scopes/seo";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +80,11 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
 
   const { latest, previous, history, running } = overview.data;
   const diff = latest && previous ? diffAudits(previous.issues, latest.issues) : null;
+  // Saved suggestions only (reads the table and compares hashes; never calls a model).
+  const { data: auth } = await supabase.auth.getUser();
+  const suggestions = latest
+    ? await getSuggestionState(supabase, "seo", SEO_SCOPE_KEY, { userId: auth.user?.id ?? null, input: seoInput(latest) })
+    : null;
 
   return (
     <div>
@@ -84,6 +93,18 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
       {latest ? (
         <>
           <ScoreCard audit={latest} />
+          {suggestions ? (
+            <SuggestionsPanel
+              scope="seo"
+              scopeKey={SEO_SCOPE_KEY}
+              initial={suggestions}
+              aiConfigured={isAiConfigured()}
+              aiNotConnectedMessage={AI_NOT_CONNECTED_MESSAGE}
+              intro="What to fix first for search, from the latest audit's scores and issues only."
+              busyText="Reading the audit and writing suggestions…"
+              className="mt-8"
+            />
+          ) : null}
           <section aria-labelledby="site-title" className="mt-10">
             <SectionHeading id="site-title" title="Site checks" />
             <SiteChecks audit={latest} />

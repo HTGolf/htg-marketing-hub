@@ -7,9 +7,11 @@ import type { SuggestionScope } from "./scope";
 import { calendarScope } from "./scopes/calendar";
 import { homeScope } from "./scopes/home";
 import { itemScope } from "./scopes/item";
+import { seoScope } from "./scopes/seo";
 
 export const SCOPES: Record<ScopeName, SuggestionScope> = {
   home: homeScope,
   item: itemScope,
   calendar: calendarScope,
+  seo: seoScope,
 };
