@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { TrackedQuestions } from "@/components/seo/questions";
+import { SearchConsoleSection } from "@/components/seo/search-console";
 import { SeoTabs } from "@/components/seo/seo-tabs";
 import { CheckIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { formatTimestamp, todayIso } from "@/lib/format";
 import { listQuestions } from "@/lib/seo/press-data";
-import { GSC_ENV, searchConsoleEnv } from "@/lib/seo/search-console";
+import { gscToday, parseGscRange } from "@/lib/seo/gsc-data";
 import { latestAuditSummary } from "@/lib/seo/store";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,10 +33,20 @@ function Ready({ ok, label, detail }: { ok: boolean | null; label: string; detai
   );
 }
 
-export default async function SeoSearchPage() {
+function GoogleSkeleton() {
+  return (
+    <section aria-label="Google search results" aria-busy="true">
+      <p className="mb-3.5 px-0.5 text-[0.8125rem] font-semibold tracking-[0.12em] text-fg-2 uppercase">Google search results</p>
+      <div className="card p-5 text-[0.875rem] text-muted sm:p-6">Loading Search Console numbers…</div>
+    </section>
+  );
+}
+
+export default async function SeoSearchPage({ searchParams }: { searchParams: Promise<{ range?: string | string[] }> }) {
+  const rangeKey = parseGscRange((await searchParams).range);
+  const gscDay = gscToday();
   const supabase = await createClient();
   const [audit, questions] = await Promise.all([latestAuditSummary(supabase), listQuestions(supabase)]);
-  const gsc = searchConsoleEnv();
   const missing = (!audit.ok && audit.missing) || (!questions.ok && questions.missing);
   const latest = audit.ok ? audit.data : null;
   const prelaunch = Boolean(latest?.summary?.prelaunch);
@@ -52,33 +64,11 @@ export default async function SeoSearchPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className="card p-5 sm:p-6" aria-labelledby="google-title" data-testid="google-card">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="google-title" className="text-[1.0625rem] font-semibold tracking-[-0.02em]">
-              Google results
-            </h2>
-            <span className="pill text-muted">Not connected</span>
-          </div>
-          <p className="mt-2 text-[0.875rem] leading-relaxed text-fg-2">
-            Real search queries, clicks, impressions and average position come from Google Search Console. The hub doesn&apos;t scrape
-            Google, so this stays empty until Search Console is connected.
-          </p>
-          <p className="mt-3 text-[0.75rem] text-muted">A future connection would read these Vercel variables:</p>
-          <ul className="mt-1.5 flex flex-wrap gap-1.5">
-            {GSC_ENV.map((n) => (
-              <li key={n}>
-                <code className="rounded-[6px] border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[0.75rem] text-fg-2">{n}</code>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-[0.75rem] text-muted">
-            {gsc.configured
-              ? "The variables are set, but the connector isn't built yet."
-              : "Meanwhile, open search.google.com/search-console to see the same numbers, and submit the sitemap there."}
-          </p>
-        </section>
+      <Suspense key={rangeKey} fallback={<GoogleSkeleton />}>
+        <SearchConsoleSection rangeKey={rangeKey} today={gscDay} />
+      </Suspense>
 
+      <div className="mt-10">
         <section className="card p-5 sm:p-6" aria-labelledby="ai-title" data-testid="ai-card">
           <h2 id="ai-title" className="text-[1.0625rem] font-semibold tracking-[-0.02em]">
             AI search readiness

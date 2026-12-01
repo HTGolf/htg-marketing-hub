@@ -47,7 +47,9 @@ Environment variables (never commit real values):
 | `SEO_MAX_PAGES` | Optional. Pages per audit, default 40, never more than 150 |
 | `SEO_STOREFRONT_PASSWORD` | Optional, server only. The Shopify storefront password, so the audit can sign in before launch. See [Before launch](#before-launch-storefront-password) |
 | `SEO_STEP_SECONDS` | Optional. Seconds of crawling per audit request, default 30 (2 to 30). Lower it only if your host's function time limit is under about 45 seconds |
-| `GSC_SITE_URL`, `GSC_CLIENT_EMAIL`, `GSC_PRIVATE_KEY` | Reserved for a future Google Search Console connection. Not used yet |
+| `GSC_SITE_URL` | Optional, for Google search results. The Search Console property exactly as Google names it: `sc-domain:harrytaylorgolf.com` for a Domain property, or `https://harrytaylorgolf.com/` (https and the final slash) for a URL-prefix property. See [Google Search Console](#google-search-console) |
+| `GSC_CLIENT_EMAIL` | Optional. The service account's email (`client_email` in its JSON key file, ends in `.iam.gserviceaccount.com`). Not a secret: the page shows it so you know which address to add in Search Console |
+| `GSC_PRIVATE_KEY` | Optional, server only. The service account's private key (`private_key` in the JSON key file), including the BEGIN and END lines. Pasted with literal `\n`, in quotes, or as the whole JSON file all work. Never logged or shown |
 
 The app builds and the checks run without any of these set. Without `ANTHROPIC_API_KEY`, Generate shows
 "AI isn't connected yet" and the Settings page says the AI connection is missing.
@@ -283,10 +285,26 @@ refuses to write.
 
 ### Search and AI
 
-**Google results** shows "not connected": real query data needs Google Search Console, which is not connected yet
-(`src/lib/seo/search-console.ts` is the place for it). The hub never scrapes Google. **AI search readiness** repeats
+**Google search results** reads Google Search Console with a service account (see
+[Google Search Console](#google-search-console)): clicks, impressions, click-through rate and average position for 7,
+28 or 90 days (`?range=7d|28d|90d`, default 28) against the same number of days before, a daily clicks and impressions
+chart, and the top 25 queries and pages. Ranges end three days ago because Search Console's final numbers lag. Numbers
+are cached for an hour; **Refresh** fetches them again. Before launch Google usually has no data, and the page says so
+plainly. The hub never scrapes Google. **AI search readiness** repeats
 the audit's AI checks. **Tracked questions** is a list of questions shoppers might ask an AI assistant; the team asks
 them by hand now and then and logs the date, engine, whether HTG was mentioned and notes. Nothing queries AI engines.
+
+### Google search results
+
+What happens: the server signs a short JWT with the service account's private key (RS256, scope
+`webmasters.readonly`), swaps it for an access token at `oauth2.googleapis.com/token` (kept in memory until five minutes
+before it expires), checks the property with the Search Console `sites` API, then runs three Search Analytics queries
+(daily totals for both periods, top queries, top pages). No Google library and no AI is involved. Code:
+`src/lib/seo/gsc-auth.ts`, `gsc-data.ts`, `gsc-errors.ts`, `search-console.ts` and `search-console-load.ts`.
+
+Every setup problem shows as one panel with the next step: a missing variable (named), a key that can't be read, a key
+Google rejects (deleted or replaced), the Search Console API not enabled, the service account not added to the
+property, a property name in the wrong form, and Google's request limits.
 
 ### Press and backlinks
 
@@ -657,6 +675,34 @@ settings.
   least $10 or 5% of total spend (so a $2 ad with one sale doesn't win).
 - A previous period under 5 shows "was N" instead of a percentage. Spend changes are grey; CPC and abandoned carts
   are better when lower.
+
+## Google Search Console
+
+The Search and AI page reads real Google numbers through a Google Cloud service account that has read access to the
+Search Console property. One-time setup, about ten minutes:
+
+1. **Create a service account.** In [Google Cloud console](https://console.cloud.google.com/), pick or create a project,
+   open IAM and admin, Service accounts, **Create service account** (any name, e.g. `htg-hub-search`). It needs no
+   Google Cloud roles. Open it, Keys, **Add key**, Create new key, JSON. A JSON file downloads; keep it private.
+2. **Enable the API.** In the same project, APIs and services, Library, search for **Google Search Console API** and
+   press **Enable**. (Without this the page says "The Search Console API is switched off" and links to the same page.)
+3. **Add the service account to the property.** In [Search Console](https://search.google.com/search-console), open
+   the property, Settings, **Users and permissions**, **Add user**, paste the service account's email
+   (`client_email` in the JSON file) and choose **Restricted** (reading is all the hub needs). Only a property owner
+   can add users.
+4. **Set the three variables in Vercel** (Project, Settings, Environment Variables, Production), then **redeploy**
+   (changed variables only reach the app after a new deployment):
+   - `GSC_SITE_URL`: the property exactly as Search Console names it. A Domain property is `sc-domain:` plus the
+     domain (`sc-domain:harrytaylorgolf.com`); a URL-prefix property is the full address with https and the final
+     slash (`https://harrytaylorgolf.com/`). The property picker in Search Console shows which you have.
+   - `GSC_CLIENT_EMAIL`: `client_email` from the JSON file.
+   - `GSC_PRIVATE_KEY`: `private_key` from the JSON file, from `-----BEGIN PRIVATE KEY-----` to
+     `-----END PRIVATE KEY-----`. The `\n` sequences can stay as they are. Pasting the whole JSON file also works.
+
+Open SEO, Search and AI. "Connected" with numbers means it works. Before launch (store behind a password) expect
+"Connected. Google has no search data for this property yet": numbers appear a few days after pages are indexed.
+Limits: Google allows 1,200 Search Analytics queries a minute per site; one page view makes at most five calls, and
+results are cached for an hour.
 
 ## Deploy to Vercel
 
