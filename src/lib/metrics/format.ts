@@ -20,6 +20,18 @@ export function moneyCompact(n: number | null | undefined, currency = "USD"): st
   return currencyFormatter(currency, { maximumFractionDigits: 0 }).format(n);
 }
 
+/**
+ * Chart axis labels: "$0", "$250", "-$30", "$0.25" (with `decimals` = 2 when the ticks need cents), and
+ * "$12.5k" / "$1.25M" from 10,000 up. Precise enough that nice ticks never collapse into duplicates.
+ */
+export function moneyAxis(n: number, currency = "USD", decimals = 0): string {
+  if (!Number.isFinite(n)) return NO_DATA;
+  if (Math.abs(n) >= 10_000) {
+    return currencyFormatter(currency, { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n).replace("K", "k");
+  }
+  return currencyFormatter(currency, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n);
+}
+
 /** "$1,234.56" for titles and tooltips. */
 export function moneyExact(n: number | null | undefined, currency = "USD"): string {
   if (n == null || !Number.isFinite(n)) return NO_DATA;

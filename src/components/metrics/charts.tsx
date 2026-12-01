@@ -4,17 +4,12 @@
  * Colours come from the --chart-* tokens.
  */
 
+import { niceScale, position, sparkDomain, unit } from "./scale";
+
 type Point = number | null;
 
-function extent(series: Point[][]): { min: number; max: number } {
-  const values = series.flat().filter((v): v is number => v != null && Number.isFinite(v));
-  if (values.length === 0) return { min: 0, max: 1 };
-  const max = Math.max(...values);
-  return { min: 0, max: max > 0 ? max : 1 };
-}
-
-/** SVG path through the points; gaps (null) break the line. */
-function linePath(values: Point[], w: number, h: number, max: number, pad = 0): string {
+/** SVG path through the points on a [min, max] value scale; gaps (null) break the line. */
+function linePath(values: Point[], w: number, h: number, min: number, max: number, pad = 0): string {
   const n = values.length;
   let d = "";
   let pen = false;
@@ -24,7 +19,7 @@ function linePath(values: Point[], w: number, h: number, max: number, pad = 0): 
       return;
     }
     const x = n === 1 ? w / 2 : (i / (n - 1)) * w;
-    const y = pad + (h - pad * 2) * (1 - v / max);
+    const y = pad + (h - pad * 2) * (1 - position(v, min, max));
     d += `${pen ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
     pen = true;
   });
@@ -39,12 +34,14 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
  */
 export function Sparkline({ values, label, tone = "neutral" }: { values: Point[]; label: string; tone?: "neutral" | "bad" }) {
   if (values.length < 2 || values.every((v) => v == null)) return null;
-  const { max } = extent([values]);
-  const d = linePath(values, 100, 40, max, 3);
+  const { min, max } = sparkDomain(values);
+  const d = linePath(values, 100, 40, min, max, 3);
+  // The fill closes to the zero line, which sits above the bottom when some days are negative.
+  const zeroY = (3 + 34 * (1 - position(0, min, max))).toFixed(2);
   const id = `spark-${slug(label)}`;
   const color = tone === "bad" ? "var(--bad)" : "var(--chart-spark)";
   return (
-    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="block h-12 w-full overflow-visible sm:h-14" role="img" aria-label={label}>
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="block h-12 w-full overflow-hidden sm:h-14" role="img" aria-label={label}>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={{ stopColor: color, stopOpacity: 0.22 }} />
@@ -52,7 +49,10 @@ export function Sparkline({ values, label, tone = "neutral" }: { values: Point[]
         </linearGradient>
       </defs>
       {/* Fill only a continuous line; a gap would close the shape across the missing days. */}
-      {values.every((v) => v != null) ? <path d={`${d}L100,40L0,40Z`} fill={`url(#${id})`} /> : null}
+      {values.every((v) => v != null) ? <path d={`${d}L100,${zeroY}L0,${zeroY}Z`} fill={`url(#${id})`} /> : null}
+      {min < 0 ? (
+        <line x1={0} x2={100} y1={zeroY} y2={zeroY} className="stroke-chart-base" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      ) : null}
       <path
         d={d}
         fill="none"
@@ -73,9 +73,9 @@ export function Sparkline({ values, label, tone = "neutral" }: { values: Point[]
  * meaningful base, "met" at or above it.
  */
 export function Gauge({
-  value,
+  value: rawValue,
   target,
-  max,
+  max: rawMax,
   label,
   tone,
   formatValue,
@@ -92,7 +92,10 @@ export function Gauge({
   const cx = 120;
   const cy = 118;
   const r = 96;
-  const clamp = (n: number) => Math.max(0, Math.min(1, n / max));
+  // ROAS is never negative; NaN/Infinity (zero spend upstream) reads as no data, never as a full or broken arc.
+  const value = rawValue != null && Number.isFinite(rawValue) ? Math.max(0, rawValue) : null;
+  const max = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : Math.max(1, Math.ceil(target * 1.5));
+  const clamp = (n: number) => unit(n / max);
   const at = (t: number, radius = r) => {
     const a = Math.PI * (1 - t);
     return [cx + radius * Math.cos(a), cy - radius * Math.sin(a)] as const;
@@ -185,18 +188,6 @@ export interface TrendSeries {
   kind: "line" | "dashed" | "bars";
 }
 
-/** Round axis steps: 0, 250, 500… */
-export function niceTicks(max: number, count = 4): number[] {
-  if (max <= 0) return [0, 1];
-  const raw = max / count;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const ticks: number[] = [];
-  for (let t = 0; t <= max + step * 0.001; t += step) ticks.push(Math.round(t * 100) / 100);
-  if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
-  return ticks;
-}
-
 /**
  * Daily chart: the lead line glows over a soft area, a dashed prior period behind it, volume as bars. Hover
  * columns carry a native tooltip with that day's values; a visually hidden table gives screen readers the
@@ -214,14 +205,19 @@ export function TrendChart({
   dateLabels: string[];
   series: TrendSeries[];
   formatValue: (n: number | null) => string;
-  formatAxis: (n: number) => string;
+  /** Axis label for a tick; `decimals` is what the ticks need to read distinctly (cents for small ranges). */
+  formatAxis: (n: number, decimals: number) => string;
   label: string;
 }) {
-  const { max: dataMax } = extent(series.map((s) => s.values));
-  const ticks = niceTicks(dataMax);
-  const max = ticks[ticks.length - 1];
+  // One value scale for every series: lines may go below zero (refunds); bars grow from the zero line.
+  const scale = niceScale(series.flatMap((s) => s.values));
+  const { min, max, ticks, decimals } = scale;
   const W = 1000;
   const H = 200;
+  const yOf = (v: number) => H * (1 - position(v, min, max));
+  const y0 = yOf(0);
+  const pct = (v: number) => `${(position(v, min, max) * 100).toFixed(3)}%`;
+  const clipId = "trend-plot-clip";
   const n = dates.length;
   const xTicks = Math.min(6, n);
   const xIdx = Array.from({ length: xTicks }, (_, i) => Math.round((i * (n - 1)) / Math.max(1, xTicks - 1)));
@@ -239,15 +235,18 @@ export function TrendChart({
           <div
             key={t}
             className={`absolute right-0 left-0 border-t ${t === 0 ? "border-chart-base" : "border-chart-grid"}`}
-            style={{ bottom: `${(t / max) * 100}%` }}
+            style={{ bottom: pct(t) }}
             aria-hidden
           >
-            <span className="absolute right-0 -translate-y-1/2 pl-2 text-[0.71875rem] leading-none text-muted tabular-nums">
-              {formatAxis(t)}
+            <span
+              className="absolute right-0 -translate-y-1/2 pl-2 text-[0.71875rem] leading-none text-muted tabular-nums"
+              data-testid="trend-y-tick"
+            >
+              {formatAxis(t, decimals)}
             </span>
           </div>
         ))}
-        <div className="absolute inset-y-0 right-12 left-0">
+        <div className="absolute inset-y-0 right-12 left-0" data-testid="trend-plot">
           {lead ? (
             // The glow: the lead line again, wide and blurred, on its own layer (a CSS filter on the <svg>).
             <svg
@@ -257,7 +256,7 @@ export function TrendChart({
               aria-hidden
             >
               <path
-                d={linePath(lead.values, W, H, max)}
+                d={linePath(lead.values, W, H, min, max)}
                 fill="none"
                 className="stroke-chart-sales-glow"
                 strokeWidth={6}
@@ -269,11 +268,16 @@ export function TrendChart({
           ) : null}
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
             <defs>
+              {/* Safety net only: the scale already keeps every mark inside; this stops a bad value painting the page. */}
+              <clipPath id={clipId}>
+                <rect x={-12} y={-8} width={W + 24} height={H + 16} />
+              </clipPath>
               <linearGradient id="trend-area" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" style={{ stopColor: "var(--chart-area)" }} />
                 <stop offset="1" style={{ stopColor: "var(--chart-area)", stopOpacity: 0 }} />
               </linearGradient>
             </defs>
+            <g clipPath={`url(#${clipId})`}>
             {series
               .filter((s) => s.kind === "bars")
               .map((s) => (
@@ -283,9 +287,9 @@ export function TrendChart({
                       <rect
                         key={i}
                         x={Math.max(0, Math.min(W - barW, (n === 1 ? W / 2 : i * step) - barW / 2))}
-                        y={H * (1 - v / max)}
+                        y={yOf(v)}
                         width={barW}
-                        height={H * (v / max)}
+                        height={y0 - yOf(v)}
                       />
                     ),
                   )}
@@ -296,7 +300,7 @@ export function TrendChart({
               .map((s) => (
                 <path
                   key={s.label}
-                  d={linePath(s.values, W, H, max)}
+                  d={linePath(s.values, W, H, min, max)}
                   fill="none"
                   className="stroke-chart-prior"
                   strokeWidth={1.5}
@@ -308,10 +312,10 @@ export function TrendChart({
             {lead ? (
               <>
                 {lead.values.every((v) => v != null) ? (
-                  <path d={`${linePath(lead.values, W, H, max)}L${W},${H}L0,${H}Z`} fill="url(#trend-area)" />
+                  <path d={`${linePath(lead.values, W, H, min, max)}L${n === 1 ? W / 2 : W},${y0.toFixed(2)}L${n === 1 ? W / 2 : 0},${y0.toFixed(2)}Z`} fill="url(#trend-area)" />
                 ) : null}
                 <path
-                  d={linePath(lead.values, W, H, max)}
+                  d={linePath(lead.values, W, H, min, max)}
                   fill="none"
                   className="stroke-chart-sales"
                   strokeWidth={2.25}
@@ -321,16 +325,22 @@ export function TrendChart({
                 />
               </>
             ) : null}
+            </g>
           </svg>
           {lastValue != null ? (
             <div
               className="pointer-events-none absolute"
-              style={{ left: `${n === 1 ? 50 : (lastIdx / (n - 1)) * 100}%`, bottom: `${(lastValue / max) * 100}%` }}
+              style={{ left: `${n === 1 ? 50 : (lastIdx / (n - 1)) * 100}%`, bottom: pct(lastValue) }}
               aria-hidden
             >
               <span className="absolute h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-fg shadow-[0_0_0_4px_var(--brand-line),0_0_18px_var(--brand-glow)]" />
-              <span className="absolute right-3 bottom-3 rounded-[7px] border border-line-strong bg-surface-3 px-2 py-0.5 text-[0.75rem] font-semibold whitespace-nowrap text-fg tabular-nums">
-                {dateLabels[lastIdx]} · {formatAxis(lastValue)}
+              {/* Above the point, or below it when the point is near the top, so the label stays in the plot. */}
+              <span
+                className={`absolute right-3 rounded-[7px] border border-line-strong bg-surface-3 px-2 py-0.5 text-[0.75rem] font-semibold whitespace-nowrap text-fg tabular-nums ${
+                  position(lastValue, min, max) > 0.8 ? "top-3" : "bottom-3"
+                }`}
+              >
+                {dateLabels[lastIdx]} · {formatAxis(lastValue, decimals)}
               </span>
             </div>
           ) : null}

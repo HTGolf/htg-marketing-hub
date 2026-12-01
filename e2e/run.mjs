@@ -60,13 +60,16 @@ const claude = await mockClaude.start();
 const shopify = await mockShopify.start();
 const meta = await mockMeta.start();
 const metaDown = await mockMeta.start({ fail: true });
-// Three app servers from one build: fully connected, nothing connected, and Meta failing.
+const shopifyRefunds = await mockShopify.start({ variant: "refunds" });
+// Four app servers from one build: fully connected, nothing connected, Meta failing, and refund-heavy Shopify.
 const appPort = await freePort();
 const appUrl = `http://127.0.0.1:${appPort}`;
 const barePort = await freePort();
 const bareUrl = `http://127.0.0.1:${barePort}`;
 const brokenPort = await freePort();
 const brokenUrl = `http://127.0.0.1:${brokenPort}`;
+const refundsPort = await freePort();
+const refundsUrl = `http://127.0.0.1:${refundsPort}`;
 
 const env = {
   ...process.env,
@@ -80,12 +83,13 @@ const env = {
   NEXT_TELEMETRY_DISABLED: "1",
 };
 // Obviously fake credentials; the mocks only accept these.
-const shopifyEnv = {
+const shopifyEnvFor = (url) => ({
   SHOPIFY_STORE_DOMAIN: "htg-e2e.myshopify.com",
   SHOPIFY_CLIENT_ID: mockShopify.CLIENT_ID,
   SHOPIFY_CLIENT_SECRET: mockShopify.CLIENT_SECRET,
-  SHOPIFY_API_BASE_URL: shopify.url,
-};
+  SHOPIFY_API_BASE_URL: url,
+});
+const shopifyEnv = shopifyEnvFor(shopify.url);
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
 for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL"]) {
   delete env[k];
@@ -126,10 +130,12 @@ try {
     startApp(appPort, appUrl, { ...shopifyEnv, ...metaEnv(meta.url) }),
     startApp(barePort, bareUrl, {}),
     startApp(brokenPort, brokenUrl, { ...shopifyEnv, ...metaEnv(metaDown.url) }),
+    // Refunds: Shopify only, like the live store when the chart broke.
+    startApp(refundsPort, refundsUrl, shopifyEnvFor(shopifyRefunds.url)),
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/refunds.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -141,6 +147,7 @@ try {
     E2E_CLAUDE_URL: claude.url,
     E2E_BARE_URL: bareUrl,
     E2E_BROKEN_URL: brokenUrl,
+    E2E_REFUNDS_URL: refundsUrl,
     E2E_SHOPIFY_URL: shopify.url,
     E2E_META_URL: meta.url,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
@@ -155,5 +162,6 @@ try {
   await shopify.close();
   await meta.close();
   await metaDown.close();
+  await shopifyRefunds.close();
 }
 process.exit(failed ? 1 : 0);

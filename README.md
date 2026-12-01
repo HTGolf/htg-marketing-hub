@@ -203,7 +203,7 @@ reports, abandoned checkouts) and the Meta Graph API (insights, creative), servi
 `e2e/metrics-fixture.mjs`; the tests work out the expected totals from that fixture. The app reaches the mocks only
 through env vars it already reads (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `ANTHROPIC_API_KEY`, the SDK's `ANTHROPIC_BASE_URL`, `SHOPIFY_API_BASE_URL`, `META_API_BASE_URL`); there is no test
-mode in `src/`. Three app servers run from one build: fully connected, nothing connected, and Meta failing.
+mode in `src/`. Four app servers run from one build: fully connected, nothing connected, Meta failing, and a refund-heavy Shopify store (`e2e/refunds.test.mjs`: negative sales days stay inside the chart, distinct ticks; before/after shots in `shots/hotfix/`).
 
 `e2e/run.mjs` picks free ports, generates a throwaway email and password, runs `next build` against the mocks,
 starts the app, then runs `e2e/app.test.mjs` and `e2e/assistant.test.mjs` (plain `node:test` + the globally installed `playwright`; tracing

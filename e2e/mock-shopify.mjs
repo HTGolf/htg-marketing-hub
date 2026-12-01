@@ -3,12 +3,12 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { checkoutsOn, datesBetween, daysAgo, laToday, shopDay } from "./metrics-fixture.mjs";
+import { checkoutsOn, datesBetween, daysAgo, laToday, shopDay as normalDay, shopDayRefunds } from "./metrics-fixture.mjs";
 
 export const CLIENT_ID = "e2e-fake-client-id";
 export const CLIENT_SECRET = "e2e-fake-client-secret";
 
-function shopifyql(query) {
+function shopifyql(query, shopDay) {
   const since = /SINCE (\d{4}-\d{2}-\d{2})/.exec(query)?.[1];
   const until = /UNTIL (\d{4}-\d{2}-\d{2})/.exec(query)?.[1];
   if (!since || !until) return { tableData: null, parseErrors: ["e2e mock: SINCE and UNTIL dates required"] };
@@ -69,7 +69,9 @@ function checkouts(search) {
   return nodes;
 }
 
-export function start({ port = 0 } = {}) {
+/** `variant: "refunds"` serves shopDayRefunds instead of the normal days. */
+export function start({ port = 0, variant = "normal" } = {}) {
+  const shopDay = variant === "refunds" ? shopDayRefunds : normalDay;
   const requests = [];
   const tokens = new Set();
   const server = http.createServer((req, res) => {
@@ -109,8 +111,8 @@ export function start({ port = 0 } = {}) {
         const data = {};
         if (/shop\s*\{\s*currencyCode/.test(q)) data.shop = { currencyCode: "USD" };
         if (/shop\s*\{\s*name/.test(q)) data.shop = { name: "HTG e2e store" };
-        if (/sales:\s*shopifyqlQuery/.test(q)) data.sales = shopifyql(v.sales);
-        if (/sessions:\s*shopifyqlQuery/.test(q)) data.sessions = shopifyql(v.sessions);
+        if (/sales:\s*shopifyqlQuery/.test(q)) data.sales = shopifyql(v.sales, shopDay);
+        if (/sessions:\s*shopifyqlQuery/.test(q)) data.sessions = shopifyql(v.sessions, shopDay);
         if (/abandonedCheckouts\(/.test(q)) {
           data.abandonedCheckouts = { nodes: checkouts(v.query), pageInfo: { hasNextPage: false, endCursor: null } };
         }
