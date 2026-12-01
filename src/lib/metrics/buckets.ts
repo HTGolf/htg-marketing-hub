@@ -25,6 +25,16 @@ export function bucketDates(dates: string[], granularity: Granularity): Bucket[]
   return out;
 }
 
+/**
+ * Weekly buckets without a short leading week: a one or two day "week" would plot as a cliff at the start of
+ * the chart. Those days still count in every total; only the chart leaves them out (the page says so).
+ */
+export function chartBuckets(buckets: Bucket[]): Bucket[] {
+  const first = buckets[0];
+  const weekly = buckets.some((b) => b.to - b.from > 1);
+  return weekly && buckets.length > 1 && first.to - first.from < 7 ? buckets.slice(1) : buckets;
+}
+
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** Sum per bucket. A bucket where every day is null (e.g. sessions unavailable) stays null. */

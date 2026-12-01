@@ -18,7 +18,7 @@ import {
   type DeltaView,
 } from "@/lib/metrics/calc";
 import { NO_DATA, countCompact, moneyAxis, countExact, moneyCents, moneyCompact, moneyExact, multiple, percent } from "@/lib/metrics/format";
-import { alignTo, bucketDates, ratioBy, sumBy, type Bucket } from "@/lib/metrics/buckets";
+import { alignTo, bucketDates, chartBuckets, ratioBy, sumBy, type Bucket } from "@/lib/metrics/buckets";
 import { getPerformance } from "@/lib/metrics/load";
 import { clockTime, hrefFor } from "@/lib/metrics/range";
 import type { Comparison, DateRange, MetaMetrics, ShopifyMetrics, SourceResult } from "@/lib/metrics/types";
@@ -231,7 +231,8 @@ export async function Performance({ rangeKey, compare, today }: PerformanceProps
 
   // Daily points, or weekly on long ranges. Sums and ratios are per bucket; the tiles' totals use every day.
   const days = (shop?.current ?? ads?.current ?? []).map((x) => x.date);
-  const buckets = bucketDates(days, range.granularity);
+  const buckets = chartBuckets(bucketDates(days, range.granularity));
+  const leftOut = buckets.length ? buckets[0].from : 0;
   const per = range.granularity === "week" ? "weekly" : "daily";
   const total = <T,>(rows: T[] | undefined, f: (x: T) => number | null) => (rows ? sumBy(rows.map(f), buckets) : null);
   const rate = <T,>(rows: T[] | undefined, top: (x: T) => number | null, bottom: (x: T) => number | null) =>
@@ -480,7 +481,8 @@ export async function Performance({ rangeKey, compare, today }: PerformanceProps
               </h2>
               <p className="mt-1 text-[0.78125rem] text-muted tabular-nums" data-testid="trend-granularity">
                 {range.granularity === "week" ? "Weekly" : "Daily"}
-                {range.days > 1 ? ` · ${formatShortDate(range.start)} to ${formatShortDate(range.end)}` : ""}
+                {range.days > 1 ? ` · ${formatShortDate(buckets[0]?.start ?? range.start)} to ${formatShortDate(range.end)}` : ""}
+                {leftOut ? ` · the first ${leftOut === 1 ? "day is" : `${leftOut} days are`} in the totals, not the chart` : ""}
               </p>
             </div>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.78125rem] text-fg-2" aria-label="Legend">
@@ -539,14 +541,14 @@ function TrendBody({
   }
   const n = buckets.length;
   // The comparison period is grouped the same way from its own days, then lined up point by point.
-  const prior = shop && range.compare !== "none" ? alignTo(sumBy(shop.previous.map((x) => x.sales), bucketDates(shop.previous.map((x) => x.date), range.granularity)), n) : null;
+  const prior = shop && range.compare !== "none" ? alignTo(sumBy(shop.previous.map((x) => x.sales), chartBuckets(bucketDates(shop.previous.map((x) => x.date), range.granularity))), n) : null;
   const series = [
     ...(ads ? [{ label: "Ad spend", values: sumBy(ads.current.map((x) => x.spend), buckets), kind: "bars" as const }] : []),
     ...(prior ? [{ label: `Sales, ${range.baseline}`, values: prior, kind: "dashed" as const }] : []),
     ...(shop ? [{ label: "Sales", values: sumBy(shop.current.map((x) => x.sales), buckets), kind: "line" as const }] : []),
   ];
   const per = range.granularity === "week" ? "Weekly" : "Daily";
-  const from = formatShortDate(range.start);
+  const from = formatShortDate(buckets[0].start);
   const to = formatShortDate(range.end);
   return (
     <TrendChart
