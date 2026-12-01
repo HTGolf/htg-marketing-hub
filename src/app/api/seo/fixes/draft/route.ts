@@ -9,7 +9,8 @@ import { shopifyFailureText, ShopifyDenied } from "@/lib/seo/shopify-seo";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const bodySchema = z.object({ pageUrl: pageUrlSchema, field: fieldSchema, fresh: z.boolean().optional() });
+// `keyword`: the target search query when Fix was opened from a keyword opportunity (passed to the AI as data).
+const bodySchema = z.object({ pageUrl: pageUrlSchema, field: fieldSchema, fresh: z.boolean().optional(), keyword: z.string().max(200).nullish() });
 
 /**
  * "Draft" in the Fix panel: the only place one fix calls the AI, and only on that click. Returns a saved draft

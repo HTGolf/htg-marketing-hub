@@ -14,6 +14,8 @@ export interface FixPanelRow {
   path: string;
   field: FixField;
   problem: string;
+  /** Opened from a keyword opportunity: the search query to aim for, shown and passed to Draft (only when pressed). */
+  keyword?: string | null;
 }
 
 interface Target {
@@ -132,7 +134,12 @@ export function FixPanel({
     if (!row) return;
     setBusy("draft");
     setNotice(null);
-    const a = await postJson("/api/seo/fixes/draft", { pageUrl: row.pageUrl, field: row.field, ...(fresh ? { fresh: true } : {}) });
+    const a = await postJson("/api/seo/fixes/draft", {
+      pageUrl: row.pageUrl,
+      field: row.field,
+      ...(fresh ? { fresh: true } : {}),
+      ...(row.keyword ? { keyword: row.keyword } : {}),
+    });
     setBusy(null);
     if (!a.ok) {
       setNotice({ tone: "error", text: errorOf(a, "Couldn't draft this. Try again, or write it yourself.") });
@@ -288,6 +295,12 @@ export function FixPanel({
               <span className="text-[0.75rem] text-muted">AI drafts are off: AI isn&apos;t connected.</span>
             )}
           </div>
+          {row.keyword ? (
+            <p className="text-[0.8125rem] text-fg-2" data-testid="fix-keyword">
+              Target keyword: <span className="chip" data-tone="brand">{row.keyword}</span>
+              <span className="text-muted"> · Use it naturally if it fits; Draft with AI takes it into account.</span>
+            </p>
+          ) : null}
           {draftNote ? (
             <p className="text-[0.75rem] text-muted" data-testid="fix-draft-note">
               {draftNote}

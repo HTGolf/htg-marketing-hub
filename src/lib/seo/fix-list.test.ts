@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFixList, cappedCodes, fixListCsv, rowKey, tickStates, type Tick } from "./fix-list";
+import { buildOpportunities } from "./opportunities";
 import type { Issue } from "./types";
 
 const O = "https://shop.example.com";
@@ -99,5 +100,24 @@ describe("fixListCsv", () => {
     expect(lines[1]).toMatch(/Yes: SEO title/);
     expect(lines.find((l) => l.includes("robots_blocks_all"))).toMatch(/^Expected until launch,No action needed,/);
     expect(csv.endsWith("\r\n")).toBe(true);
+  });
+
+  it("adds the keyword opportunities after the audit rows, with why, what would help and whether Fix works", () => {
+    const rows = buildFixList(issues, O);
+    const opps = buildOpportunities({
+      queries: [{ key: "golf wedges", clicks: 9, impressions: 900, ctr: 0.01, position: 8.2 }, { key: "=sum(1)", clicks: 0, impressions: 80, ctr: 0, position: 9 }],
+      pages: [],
+      pairs: [{ query: "golf wedges", page: "https://live.example/collections/wedges", clicks: 9, impressions: 900, ctr: 0.01, position: 8.2 }],
+      issues: [],
+      origin: O,
+    });
+    const lines = fixListCsv(rows, [], opps, "last 28 days").trim().split("\r\n");
+    const kw = lines.filter((l) => l.startsWith("Keyword,"));
+    expect(kw[0]).toMatch(/^Keyword,,opportunity,Search \(Google\),"Close to the top: ""golf wedges""",\/collections\/wedges,https:\/\/shop\.example\.com\/collections\/wedges,/);
+    expect(kw[0]).toMatch(/"Yes: SEO title, Meta description","Google Search Console, last 28 days: 9 clicks, 900 impressions, CTR 1\.0%, average position 8\.2"$/);
+    // A query with no known page: instructions only, no Fix.
+    expect(kw.find((l) => l.includes("=sum(1)"))).toMatch(/the page that should rank for it.*",No,"Google/);
+    // Keyword rows come after every audit row.
+    expect(lines.findIndex((l) => l.startsWith("Keyword,"))).toBeGreaterThan(lines.findIndex((l) => l.includes("robots_blocks_all")));
   });
 });

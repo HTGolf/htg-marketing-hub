@@ -5,6 +5,7 @@
  */
 import { csvCell, EXPECTED_NOTE } from "./diff";
 import { FIELD_LABELS, FIXABLE_CODES, canFixField, resourceForUrl, type FixField, type ResourceRef } from "./fix-targets";
+import { OPPORTUNITY_LABELS, type Opportunity } from "./opportunities";
 import { ruleFor } from "./rules";
 import { CATEGORY_LABELS, type Category, type Issue, type Severity } from "./types";
 
@@ -125,7 +126,22 @@ export const TICK_LABELS: Record<TickStatus, string> = {
 
 // ---------------------------------------------------------------- spreadsheet
 
-export function fixListCsv(rows: FixRow[], ticks: TickState[] = []): string {
+/** One line of numbers for an opportunity, as the spreadsheet and the printable page show it. */
+export function opportunityNumbers(o: Opportunity, rangeLabel: string): string {
+  const ctr = `${(o.ctr * 100).toFixed(o.ctr < 0.1 ? 1 : 0)}%`;
+  return `Google Search Console, ${rangeLabel}: ${Math.round(o.clicks)} clicks, ${Math.round(o.impressions)} impressions, CTR ${ctr}, average position ${o.position.toFixed(1)}`;
+}
+
+/** The opportunity's heading: the kind, then the query or the page. */
+export function opportunityTitle(o: Opportunity): string {
+  return `${OPPORTUNITY_LABELS[o.kind]}: ${o.query ? `"${o.query}"` : (o.path ?? "")}`;
+}
+
+/**
+ * `opportunities` (keyword opportunities from Search Console) follow the audit rows, marked "Keyword" in the
+ * Priority column, with why each is listed and what would help.
+ */
+export function fixListCsv(rows: FixRow[], ticks: TickState[] = [], opportunities: Opportunity[] = [], rangeLabel = "last 28 days"): string {
   const byKey = new Map(ticks.map((t) => [t.key, t]));
   const out: (string | number)[][] = [
     ["Priority", "Done", "Severity", "Category", "Problem", "Page", "Address", "Detail", "How to fix", "Fix in the hub", "Why it matters"],
@@ -145,6 +161,21 @@ export function fixListCsv(rows: FixRow[], ticks: TickState[] = []): string {
       r.howToFix,
       r.fix ? `Yes: ${FIELD_LABELS[r.fix.field]}` : "No",
       r.why,
+    ]);
+  }
+  for (const o of opportunities) {
+    out.push([
+      "Keyword",
+      "",
+      "opportunity",
+      "Search (Google)",
+      opportunityTitle(o),
+      o.path ?? "",
+      o.pageUrl ?? o.page ?? "",
+      o.why,
+      o.help,
+      o.fixes.length ? `Yes: ${o.fixes.map((f) => FIELD_LABELS[f.field]).join(", ")}` : "No",
+      opportunityNumbers(o, rangeLabel),
     ]);
   }
   // Ticked and confirmed gone: listed at the end so the sheet is a full record.

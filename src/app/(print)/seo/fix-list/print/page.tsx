@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { PrintButton } from "@/components/seo/print-button";
 import { formatTimestamp } from "@/lib/format";
-import { TICK_LABELS } from "@/lib/seo/fix-list";
+import { opportunityNumbers, opportunityTitle, TICK_LABELS } from "@/lib/seo/fix-list";
 import { loadFixListData, loadLatestFullAudit } from "@/lib/seo/fix-list-data";
 import { FIELD_LABELS } from "@/lib/seo/fix-targets";
+import { loadOpportunities } from "@/lib/seo/opportunities-load";
 import { CATEGORY_LABELS } from "@/lib/seo/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,7 +34,7 @@ export default async function FixListPrintPage() {
     );
   }
   const audit = latest.audit;
-  const data = await loadFixListData(supabase, audit);
+  const [data, opps] = await Promise.all([loadFixListData(supabase, audit), loadOpportunities(audit.issues)]);
   const open = data.rows.filter((r) => !r.expected);
   const expected = data.rows.filter((r) => r.expected);
   const tickBy = new Map(data.ticks.map((t) => [t.key, t]));
@@ -101,6 +102,50 @@ export default async function FixListPrintPage() {
         ) : (
           <p>Nothing to fix. Nice work.</p>
         )}
+
+        {opps.opportunities.length ? (
+          <section className="fixsheet-section" data-testid="print-opportunities">
+            <h2>Keyword opportunities</h2>
+            <p className="fixsheet-meta">
+              From Google Search Console ({opps.rangeLabel}), by plain rules: queries close to the top, listings with few clicks for their
+              position, and pages Google shows whose title or description needs work.
+            </p>
+            <table className="fixsheet-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Done</th>
+                  <th scope="col">Opportunity</th>
+                  <th scope="col">What would help</th>
+                </tr>
+              </thead>
+              <tbody>
+                {opps.opportunities.map((o, i) => (
+                  <tr key={o.id}>
+                    <td className="fixsheet-num">K{i + 1}</td>
+                    <td>
+                      <span className="fixsheet-box" aria-label="Not ticked" />
+                    </td>
+                    <td>
+                      <p className="fixsheet-problem">{opportunityTitle(o)}</p>
+                      {o.path ? <p className="fixsheet-url">{o.path}</p> : null}
+                      <p className="fixsheet-note">{o.why}</p>
+                      <p className="fixsheet-note">{opportunityNumbers(o, opps.rangeLabel)}</p>
+                    </td>
+                    <td>
+                      <p>{o.help}</p>
+                      {o.fixes.length ? (
+                        <p className="fixsheet-note">
+                          Can be fixed in the hub: SEO, Search and AI, Opportunities, Fix ({o.fixes.map((f) => FIELD_LABELS[f.field]).join(", ")}).
+                        </p>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ) : null}
 
         {expected.length ? (
           <section className="fixsheet-section" data-testid="print-expected">

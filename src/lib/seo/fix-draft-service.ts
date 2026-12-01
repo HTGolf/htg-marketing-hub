@@ -19,7 +19,7 @@ export type DraftResult =
 
 export async function draftFix(
   ctx: { supabase: ServerSupabase; client: AdminClient; userId: string; userName: string | null; origin: string },
-  input: { pageUrl: string; field: FixField; fresh?: boolean },
+  input: { pageUrl: string; field: FixField; fresh?: boolean; keyword?: string | null },
 ): Promise<DraftResult> {
   const ref = resourceForUrl(input.pageUrl, ctx.origin);
   if (!ref || !canFixField(ref.type, input.field)) return { ok: false, status: 400, error: "This page can't be drafted for here." };
@@ -33,7 +33,7 @@ export async function draftFix(
       code: "nothing",
     };
   }
-  const hash = hashInput(draftSource(t, input.field));
+  const hash = hashInput(draftSource(t, input.field, input.keyword));
   const saved = await loadDraft(ctx.supabase, t.id, input.field);
   if (saved && saved.source_hash === hash && !input.fresh) {
     return { ok: true, draft: saved.draft, saved: true, at: saved.created_at, by: saved.created_by_name };
@@ -46,7 +46,7 @@ export async function draftFix(
     agent: FIX_DRAFT_AGENT,
     model: HELPER_MODEL,
     system: fixDraftSystem(vision?.content),
-    user: fixDraftPrompt(t, input.field, input.pageUrl),
+    user: fixDraftPrompt(t, input.field, input.pageUrl, input.keyword),
     schema: fixDraftSchema,
     maxTokens: 2000,
   });
