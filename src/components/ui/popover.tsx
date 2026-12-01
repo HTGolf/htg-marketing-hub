@@ -13,6 +13,7 @@ export function Popover({
   disabled,
   align = "right",
   panelClassName = "w-[min(24rem,calc(100vw-2rem))]",
+  testId,
   children,
 }: {
   label?: string;
@@ -21,6 +22,8 @@ export function Popover({
   disabled?: boolean;
   align?: "left" | "right";
   panelClassName?: string;
+  /** data-testid for the trigger; the panel gets `<testId>-panel`. */
+  testId?: string;
   children: (close: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -64,6 +67,7 @@ export function Popover({
         aria-controls={panelId}
         disabled={disabled}
         className={triggerClassName}
+        data-testid={testId}
         onClick={() => setOpen((o) => !o)}
       >
         {triggerContent}
@@ -71,6 +75,7 @@ export function Popover({
       {open ? (
         <div
           id={panelId}
+          data-testid={testId ? `${testId}-panel` : undefined}
           className={`card-solid absolute top-full z-40 mt-2 animate-fade-in p-4 text-left ${
             align === "right" ? "right-0" : "left-0"
           } ${panelClassName}`}

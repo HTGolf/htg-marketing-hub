@@ -132,3 +132,19 @@ export function nextMonthStart(today: string): string {
   const m = p.m === 12 ? 1 : p.m + 1;
   return `${y}-${String(m).padStart(2, "0")}-01`;
 }
+
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago", then "Nov 3". */
+export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? "1 minute ago" : `${m} minutes ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? "1 hour ago" : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  if (d < 7) return d === 1 ? "yesterday" : `${d} days ago`;
+  return formatShortDate(new Date(t).toISOString().slice(0, 10));
+}

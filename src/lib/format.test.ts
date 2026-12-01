@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   daysBetween,
+  timeAgo,
   formatBudget,
   formatDate,
   formatLongDay,
@@ -56,5 +57,18 @@ describe("money and time", () => {
     expect(formatMinutes(40)).toBe("40 min");
     expect(formatMinutes(120)).toBe("2 h");
     expect(formatMinutes(0)).toBe("0 min");
+  });
+});
+
+describe("timeAgo", () => {
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  it("reads like a person would say it", () => {
+    expect(timeAgo("2026-12-01T11:59:30Z", now)).toBe("just now");
+    expect(timeAgo("2026-12-01T11:59:00Z", now)).toBe("1 minute ago");
+    expect(timeAgo("2026-12-01T11:15:00Z", now)).toBe("45 minutes ago");
+    expect(timeAgo("2026-12-01T09:00:00Z", now)).toBe("3 hours ago");
+    expect(timeAgo("2026-11-30T10:00:00Z", now)).toBe("yesterday");
+    expect(timeAgo("2026-11-10T10:00:00Z", now)).toBe("Nov 10");
+    expect(timeAgo("not a date", now)).toBe("");
   });
 });

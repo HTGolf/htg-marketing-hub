@@ -4,6 +4,10 @@ import { CALENDAR_SETUP_MESSAGE, parseMonthParam, monthKey } from "@/lib/calenda
 import { CHANNEL_FILTERS } from "@/lib/constants";
 import { loadEntries } from "@/lib/calendar-data";
 import { todayIso } from "@/lib/format";
+import { SuggestionsPanel } from "@/components/suggestions/suggestions-panel";
+import { AI_NOT_CONNECTED_MESSAGE, isAiConfigured } from "@/lib/ai/run";
+import { getSuggestionState } from "@/lib/suggestions";
+import { CALENDAR_SCOPE_KEY, calendarInput } from "@/lib/suggestions/scopes/calendar";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -20,9 +24,10 @@ export default async function CalendarPage({
   const ym = parseMonthParam(params.month, today);
   const channel = CHANNEL_FILTERS.find((c) => c === params.channel) ?? null;
 
-  const [result, { data: items, error: itemsError }] = await Promise.all([
+  const [result, { data: items, error: itemsError }, { data: auth }] = await Promise.all([
     loadEntries(supabase),
     supabase.from("marketing_items").select("id,title,shoot_date").order("title", { ascending: true }),
+    supabase.auth.getUser(),
   ]);
 
   if (!result.ok && result.missing) {
@@ -38,6 +43,15 @@ export default async function CalendarPage({
     );
   }
 
+  const itemRows = (items ?? []) as { id: string; title: string; shoot_date: string | null }[];
+  // Saved suggestions only (reads the table and compares hashes; never calls a model).
+  const suggestions = result.ok
+    ? await getSuggestionState(supabase, "calendar", CALENDAR_SCOPE_KEY, {
+        userId: auth.user?.id ?? null,
+        input: calendarInput(result.entries, itemRows.filter((i) => i.shoot_date && i.shoot_date >= today), today),
+      })
+    : null;
+
   return (
     <>
       {!result.ok || itemsError ? (
@@ -52,8 +66,20 @@ export default async function CalendarPage({
         channel={channel}
         today={today}
         entries={result.ok ? result.entries : []}
-        items={(items ?? []) as { id: string; title: string; shoot_date: string | null }[]}
+        items={itemRows}
       />
+      {suggestions ? (
+        <SuggestionsPanel
+          scope="calendar"
+          scopeKey={CALENDAR_SCOPE_KEY}
+          initial={suggestions}
+          aiConfigured={isAiConfigured()}
+          aiNotConnectedMessage={AI_NOT_CONNECTED_MESSAGE}
+          intro="Ideas for the next eight weeks: gaps, quiet channels and what to confirm, from the calendar only."
+          busyText="Reading the calendar and writing suggestions…"
+          className="mt-8"
+        />
+      ) : null}
     </>
   );
 }

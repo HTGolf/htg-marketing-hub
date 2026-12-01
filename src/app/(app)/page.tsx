@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Performance, PerformanceSkeleton, UpdatedPill } from "@/components/metrics/performance";
 import { RangeControl } from "@/components/metrics/range-control";
+import { HomeSuggestions } from "@/components/suggestions/home-suggestions";
 import { ArrowRightIcon, CalendarIcon, ItemsIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
 import { ChannelDot, CHANNEL_STYLE } from "@/components/calendar/channel";
@@ -10,7 +11,7 @@ import { getSpendStatus } from "@/lib/ai/run";
 import { CALENDAR_SETUP_MESSAGE, entryToItem, monthKey, monthOf, shootsToItems, upNext } from "@/lib/calendar";
 import { loadEntries } from "@/lib/calendar-data";
 import { STATUSES, type Status } from "@/lib/constants";
-import { metricsToday, parseRange } from "@/lib/metrics/range";
+import { metricsToday, parseRangeParams, type RangeParams } from "@/lib/metrics/range";
 import {
   daysBetween,
   formatBudget,
@@ -37,9 +38,10 @@ interface Row {
   updated_at: string;
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ range?: string | string[] }> }) {
-  const range = parseRange((await searchParams).range);
+export default async function HomePage({ searchParams }: { searchParams: Promise<RangeParams> }) {
   const metricsDay = metricsToday();
+  const { range, notice } = parseRangeParams(await searchParams, metricsDay);
+  const perf = { rangeKey: range.key, compare: range.compare, today: metricsDay };
   const supabase = await createClient();
   const today = todayIso();
 
@@ -88,9 +90,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         title="Home"
         actions={
           <>
-            <RangeControl value={range} />
+            <RangeControl range={range} today={metricsDay} />
             <Suspense fallback={null}>
-              <UpdatedPill range={range} today={metricsDay} />
+              <UpdatedPill {...perf} />
             </Suspense>
           </>
         }
@@ -98,8 +100,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {/* Performance: is our ad money turning into sales, and what is driving it? */}
       <section aria-label="Performance" className="mb-12">
-        <Suspense key={range} fallback={<PerformanceSkeleton />}>
-          <Performance range={range} today={metricsDay} />
+        {notice ? (
+          <div className="mb-5" data-testid="range-notice" data-tone={notice.tone}>
+            <Banner tone={notice.tone === "error" ? "warn" : "info"} role={notice.tone === "error" ? "alert" : "status"}>
+              {notice.text}
+            </Banner>
+          </div>
+        ) : null}
+        <Suspense key={`${range.key}|${range.compare}`} fallback={<PerformanceSkeleton />}>
+          <Performance {...perf} />
+          <HomeSuggestions {...perf} />
         </Suspense>
       </section>
 

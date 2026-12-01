@@ -6,6 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { SECTION_KEYS } from "@/lib/ai/schemas";
 import { isValidIsoDate } from "@/lib/calendar";
+import { SCOPE_NAMES } from "@/lib/suggestions/names";
 import { CATEGORIES, CHANNEL_FILTERS, CHANNELS, ENTRY_STATUSES, PRODUCT_LINES, STATUSES } from "@/lib/constants";
 
 const isoDate = (what: string) =>
@@ -75,6 +76,17 @@ export const readSchemas = {
     }),
   get_brand_vision: z.object({}).strict(),
   list_item_photos: z.object({ item_id: id("Item") }).strict(),
+  list_suggestions: z
+    .object({
+      scope: z.enum(SCOPE_NAMES).describe("home = Home performance, item = one item, calendar = the marketing calendar"),
+      key: z
+        .string()
+        .trim()
+        .max(200)
+        .optional()
+        .describe("Only this one: an item id for scope item; for home a range like 30d|previous. Leave out to list the latest saved sets"),
+    })
+    .strict(),
   get_seo_audit: z.object({}).strict(),
   list_press_releases: z.object({}).strict(),
 };
@@ -193,6 +205,8 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     "Calendar entries (ads, emails, social, promotions) and shoot dates that overlap a date range. Call it for questions about what is planned when.",
   list_item_photos:
     "An item's reference photos: caption, tag (look and feel, location, talent and wardrobe, product, shot idea), whether it is an upload or an AI example, and when it was added. Text only, no images. Call it when the user asks what references an item has.",
+  list_suggestions:
+    "Saved \"How to improve\" suggestions the team already generated for Home performance (per date range), an item, or the calendar: each with title, why, next step, impact, when it was written and the date range or item it covers. Read only: it never writes new suggestions (the team does that with the Refresh button on the page). Say when they were written; they may be out of date.",
   get_seo_audit:
     "The newest finished SEO site audit: overall score out of 100, category scores (technical, on-page content, links, structured data, AI search readiness), counts by severity, the top issues with affected pages and how to fix them, and which AI crawlers robots.txt blocks. Read only; it never runs a new audit. Say the audit date when quoting it.",
   list_press_releases:

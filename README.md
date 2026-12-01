@@ -241,6 +241,27 @@ their effect on rankings is uncertain; the page says so.
 The Assistant can read the latest audit and the press releases (`get_seo_audit`, `list_press_releases`); it can't
 run an audit or change anything here.
 
+## How to improve (saved AI suggestions)
+
+Home (for the range and comparison on screen), each item and the calendar have a **How to improve** panel with 3
+to 5 suggestions: a title, why (citing the number or fact it is based on), one next step and the impact. The
+prompt only allows the numbers in a compact summary of the page, and the model says so when there is too little
+data.
+
+Token discipline: opening a page never calls the model. Suggestions are written when someone presses **Get
+suggestions** or **Refresh suggestions**, saved for the whole team ("Updated 5 minutes ago by sam") and shown from
+the table after that. Each saved set records a hash of the data it was written from; when the data changes the
+panel says "Data has changed since these were written" and waits for someone to press Refresh. Pressing again
+within a minute with the same data (or within 10 seconds at all) returns the saved set without calling the model.
+They use the cheapest model in `src/lib/ai/models.ts`, go through the spend cap and are logged in `ai_usage` as
+`suggestions` (about a cent each). When neither Shopify nor Meta has numbers, Home saves a note instead of calling
+the model. The Assistant can read saved suggestions (`list_suggestions`) but never writes them.
+
+**Setup:** run `supabase/migrations/0005_suggestions.sql` in the Supabase SQL editor (safe to run again). It adds
+`ai_suggestions` with the same row level security as the other team tables. Until it is run, the panels say they
+are not set up yet and everything else works. New places (SEO, Instagram) are one scope file in
+`src/lib/suggestions/scopes/` plus its name in `names.ts` and `registry.ts`.
+
 ## Spend cap
 
 Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
@@ -256,6 +277,15 @@ any of them, redeploy. Settings, Connections then shows each source as Connected
 
 Numbers are cached for 10 minutes. Days run on Los Angeles time. "30 days" means the 30 whole days up to
 yesterday, compared with the 30 days before that; "Today" is today so far, compared with all of yesterday.
+
+**Any dates.** Besides Today, 7, 30 and 90 days, the **Custom** menu on Home has This month, Last month, This year
+and a From/To date picker. Everything is in the address (`?range=mtd`, `?from=2026-01-01&to=2026-03-31`), so a view
+can be bookmarked or shared. The server checks the dates: a start after the end, an impossible date or a range that
+hasn't started shows a note and falls back to the preset; an end after today is cut to today and anything longer
+than 366 days to the last 366 days, each with a note. **Compare** picks the previous period (the same number of
+days just before), the same dates last year, or no comparison; deltas, the dashed line and the labels follow it.
+Over 92 days the chart shows one point per week (counted back from the last day; a short first week counts in
+the totals but is left out of the chart, and the chart says so). Totals always use every day.
 
 ### Shopify
 
@@ -391,6 +421,11 @@ against the fixture, approve creates a calendar entry, decline and skip change n
 refused, another user cannot read or approve a chat (the mock enforces owner-only rows for the assistant tables
 and a second throwaway user is generated), Stop, delete with confirm, and the spend cap. Its screenshots are
 `assistant-*.png` (phone shots show the viewport scrolled to the latest message).
+
+`e2e/insights.test.mjs` covers custom ranges (picked in the UI and typed in the URL), invalid and clamped ranges,
+the comparison menu, the weekly chart for a one-year range with exact totals, and suggestions: empty, generated,
+shown after a reload with no further model calls, the rate limit, the stale note after data changes, Refresh, an
+item and the calendar, and the "not set up yet" state. Its screenshots are in `phase4/` at 1440 and 390 px.
 
 `e2e/references.test.mjs` covers the brief and References: minimal and in-depth new items, clarifying questions
 answered, skipped, and the check failing without blocking generation, uploads with captions and tags, SVG and

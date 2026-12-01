@@ -88,7 +88,7 @@ export function buildMetaDays(range: DateRange, rows: InsightRow[]): { current: 
   const row = (date: string): MetaDay => byDay.get(date) ?? { date, spend: 0, linkClicks: 0, purchases: 0, purchaseValue: 0 };
   return {
     current: listDays(range.start, range.end).map(row),
-    previous: listDays(range.prevStart, range.prevEnd).map(row),
+    previous: range.prevStart && range.prevEnd ? listDays(range.prevStart, range.prevEnd).map(row) : [],
   };
 }
 
