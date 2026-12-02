@@ -125,7 +125,7 @@ test("library: AI examples from items show up, newest first, with item and delet
   // Someone else's example: no delete button.
   assert.equal(await cards().nth(1).getByRole("button", { name: /^Delete/ }).count(), 0);
   // The rail links here.
-  assert.ok(await page.getByRole("link", { name: "Higgsfield library" }).first().isVisible());
+  assert.ok(await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Library" }).first().isVisible());
 });
 
 test("library: Add copies Higgsfield links and refuses anything else", async () => {

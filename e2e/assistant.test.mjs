@@ -108,10 +108,18 @@ test("assistant: nav link, empty chat and starters", async () => {
   }
   assert.ok(await page.getByText("Your chats will show up here.").first().isVisible());
   await shots("empty");
-  // Phones: Assistant is in the bottom tab bar; Settings moved to the account menu.
+  // Phones: every section is in the bottom dock, which scrolls sideways; the account menu repeats a few.
   await page.setViewportSize(MOBILE);
   const tabs = page.locator("nav[aria-label=Main]").last();
-  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Assistant", "SEO", "Brand"]);
+  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Assistant", "SEO", "Instagram", "Agents", "Library", "Brand", "Settings"]);
+  // A section past the edge can be reached by tapping it in the dock, and it stays in view afterwards.
+  await Promise.all([page.waitForURL(/\/instagram$/), tabs.getByRole("link", { name: "Instagram" }).click()]);
+  await page.getByRole("heading", { name: "Instagram posts" }).waitFor();
+  const current = page.locator("nav[aria-label=Main]").last().locator('[aria-current="page"]');
+  await current.waitFor();
+  const box = await current.boundingBox();
+  assert.ok(box && box.x >= 0 && box.x + box.width <= MOBILE.width, "the current tab is fully on screen");
+  await Promise.all([page.waitForURL(/\/assistant$/), page.locator("nav[aria-label=Main]").last().getByRole("link", { name: "Assistant" }).click()]);
   await page.getByLabel("Account").click();
   assert.ok(await page.getByRole("link", { name: "Settings" }).last().isVisible());
   await page.setViewportSize(DESKTOP);
