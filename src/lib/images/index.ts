@@ -28,7 +28,7 @@ const PROVIDERS: ProviderEntry[] = [
 ];
 
 /** Shown when no image generator is configured. */
-export const IMAGES_NOT_CONNECTED_MESSAGE = "Add HIGGSFIELD_API_KEY and HIGGSFIELD_API_SECRET in Vercel to generate examples.";
+export const IMAGES_NOT_CONNECTED_MESSAGE = "Add HF_CREDENTIALS (key ID:secret) in Vercel to generate examples.";
 
 function chosen(env: Env): ProviderEntry {
   const named = (env.IMAGE_PROVIDER ?? "").trim().toLowerCase();
@@ -37,7 +37,8 @@ function chosen(env: Env): ProviderEntry {
 
 export function imageProviderStatus(env: Env = process.env): ProviderStatus {
   const p = chosen(env);
-  const missing = p.envNames.filter((n) => !(env[n] ?? "").trim());
+  // A provider may accept other names too (Higgsfield's older key pair), so "missing" follows `configured`.
+  const missing = p.configured(env) ? [] : [...p.envNames];
   return { provider: p.key, name: p.name, configured: p.configured(env), envNames: [...p.envNames], missing };
 }
 

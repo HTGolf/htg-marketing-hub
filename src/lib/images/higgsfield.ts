@@ -26,7 +26,11 @@ export interface HiggsfieldConfig {
   resultHosts: string[];
 }
 
-export const HIGGSFIELD_ENV = ["HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET"] as const;
+/**
+ * The credential, as the official SDK reads it: HF_CREDENTIALS=<key-id>:<key-secret>. The older pair
+ * HIGGSFIELD_API_KEY + HIGGSFIELD_API_SECRET still works when HF_CREDENTIALS is not set.
+ */
+export const HIGGSFIELD_ENV = ["HF_CREDENTIALS"] as const;
 
 const DEFAULTS = {
   baseUrl: "https://api.higgsfield.ai",
@@ -39,8 +43,20 @@ const DEFAULTS = {
 
 const clean = (v: string | undefined) => (v ?? "").trim();
 
+/** Key ID and secret from HF_CREDENTIALS, else from the older pair. Empty strings when neither is usable. */
+export function readHiggsfieldCredentials(env: Env = process.env): { apiKey: string; apiSecret: string } {
+  const combined = clean(env.HF_CREDENTIALS);
+  if (combined) {
+    const parts = combined.split(":");
+    // Same rule as the SDK: exactly one colon.
+    return parts.length === 2 ? { apiKey: parts[0].trim(), apiSecret: parts[1].trim() } : { apiKey: "", apiSecret: "" };
+  }
+  return { apiKey: clean(env.HIGGSFIELD_API_KEY), apiSecret: clean(env.HIGGSFIELD_API_SECRET) };
+}
+
 export function isHiggsfieldConfigured(env: Env = process.env): boolean {
-  return HIGGSFIELD_ENV.every((k) => clean(env[k]).length > 0);
+  const { apiKey, apiSecret } = readHiggsfieldCredentials(env);
+  return apiKey.length > 0 && apiSecret.length > 0;
 }
 
 export function readHiggsfieldConfig(env: Env = process.env): HiggsfieldConfig {
@@ -50,8 +66,7 @@ export function readHiggsfieldConfig(env: Env = process.env): HiggsfieldConfig {
     .map((h) => h.trim().toLowerCase().replace(/^\*?\./, ""))
     .filter(Boolean);
   return {
-    apiKey: clean(env.HIGGSFIELD_API_KEY),
-    apiSecret: clean(env.HIGGSFIELD_API_SECRET),
+    ...readHiggsfieldCredentials(env),
     baseUrl: (clean(env.HIGGSFIELD_API_BASE_URL) || DEFAULTS.baseUrl).replace(/\/+$/, ""),
     authStyle: clean(env.HIGGSFIELD_AUTH_STYLE) === "legacy" ? "legacy" : "authorization",
     endpoint: (clean(env.HIGGSFIELD_IMAGE_ENDPOINT) || DEFAULTS.endpoint).replace(/^\/+|\/+$/g, ""),
@@ -104,7 +119,7 @@ const JOB_ID = /^[A-Za-z0-9_-]{6,100}$/;
 function providerError(status: number): ImageProviderError {
   if (status === 401 || status === 403) {
     return new ImageProviderError(
-      "The image generator rejected its key. Check HIGGSFIELD_API_KEY and HIGGSFIELD_API_SECRET in Vercel, then redeploy.",
+      "The image generator rejected its key. Check HF_CREDENTIALS in Vercel, then redeploy.",
       503,
     );
   }

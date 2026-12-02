@@ -36,7 +36,7 @@ Environment variables (never commit real values):
 | `META_AD_ACCOUNT_ID` | Optional. The ad account number (with or without `act_`) |
 | `META_PAGE_ID`, `META_IG_USER_ID` | Optional. Pin the Facebook Page or the Instagram business account posts go to, when the token can see more than one. See [Instagram](#instagram) |
 | `INSTAGRAM_CHECK_EVERY_MINUTES` | Optional. Set it only when an outside scheduler calls `/api/cron/instagram` that often; the composer then promises "within N minutes" instead of the next daily check |
-| `HIGGSFIELD_API_KEY`, `HIGGSFIELD_API_SECRET` | Optional. The image generator's API key ID and secret, for "Generate an example" in References, see [Example images](#example-images-higgsfield) |
+| `HF_CREDENTIALS` | Optional. Higgsfield's API key ID and secret joined by a colon (`<key-id>:<key-secret>`), the format the official SDK reads. Used by "Generate an example" in References and by the Seedance video example, see [Example images](#example-images-higgsfield). The older pair `HIGGSFIELD_API_KEY` + `HIGGSFIELD_API_SECRET` still works when it is not set |
 | `HIGGSFIELD_API_BASE_URL` | Optional. Defaults to `https://api.higgsfield.ai` |
 | `HIGGSFIELD_IMAGE_ENDPOINT`, `HIGGSFIELD_AUTH_STYLE`, `HIGGSFIELD_PRICE_USD`, `HIGGSFIELD_RESULT_HOSTS` | Optional tuning, see [Example images](#example-images-higgsfield). Leave unset normally |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional, for scheduled agent runs and scheduled Instagram posts. Supabase, Project Settings, API, the `service_role` key. Server-only: never prefix it with `NEXT_PUBLIC_`, never log it. It bypasses row level security, and only the two cron routes use it |
@@ -139,8 +139,10 @@ Settings, Connections shows the image generator as Not connected.
    Higgsfield's pages name it both console.higgsfield.ai and open.higgsfield.ai).
 2. Add balance (pay as you go; the minimum top-up is $5).
 3. Create an API key. You get a key ID and a secret; the secret is shown once.
-4. In Vercel, **Settings**, **Environment Variables**, add `HIGGSFIELD_API_KEY` (the key ID) and
-   `HIGGSFIELD_API_SECRET` (the secret) for Production (and Preview if you use it).
+4. In Vercel, **Settings**, **Environment Variables**, add `HF_CREDENTIALS` with the value
+   `<key-id>:<key-secret>` (the key ID, a colon, then the secret) for Production (and Preview if you use it). Mark it
+   Sensitive. If `HIGGSFIELD_API_KEY` and `HIGGSFIELD_API_SECRET` are already set from before, they keep working, but
+   `HF_CREDENTIALS` wins when both are present; delete the old pair once it is in.
 5. **Deployments**, open the latest one, **⋯**, **Redeploy**. Settings, Connections should then say Connected.
 
 How it works: the server submits the prompt to `POST /z-image/turbo` (Z-Image Turbo, 1k resolution, prompt
@@ -161,6 +163,22 @@ Optional settings, only if Higgsfield's API differs from its current docs: `HIGG
 model path, e.g. `higgsfield-ai/soul/standard`), `HIGGSFIELD_AUTH_STYLE=legacy` (send `hf-api-key` and `hf-secret`
 headers instead), `HIGGSFIELD_API_BASE_URL`, and `HIGGSFIELD_RESULT_HOSTS` (extra image hosts to download from,
 comma separated, e.g. a CDN domain shown in an error).
+
+### Seedance video example (Higgsfield SDK)
+
+`scripts/higgsfield/index.ts` is a standalone example of Higgsfield's official SDK (`@higgsfield/client`, v2). It
+calls `higgsfield.subscribe("bytedance/seedance-2.5/text-to-video", ...)` with the prompt "A cinematic scene at
+sunset", 5 seconds, 720p, 16:9, waits for the result (polling every 5 seconds, up to 15 minutes) and prints the video
+URL. Moderated (`nsfw`), failed and canceled requests exit with an error and never print a URL. It is not part of the
+app build.
+
+1. Put the credential in `.env.local` at the repo root (git-ignored by the `.env*` rule; never commit it):
+   `HF_CREDENTIALS=<key-id>:<key-secret>`
+2. `npm run higgsfield:example`
+
+Each run is a billable generation (Seedance 2.5 is priced per second of video; see the model page in the Higgsfield
+console). The script loads `.env.local` with Node's own `--env-file-if-exists`, so it needs Node 22.9 or newer and no
+extra package. It never prints the credential.
 
 ## Assistant
 

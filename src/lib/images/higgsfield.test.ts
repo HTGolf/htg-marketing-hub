@@ -20,11 +20,22 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 describe("Higgsfield config", () => {
   it("is configured only with both key and secret", () => {
-    expect(imageProviderStatus({})).toMatchObject({ configured: false, missing: ["HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET"] });
-    expect(imageProviderStatus({ HIGGSFIELD_API_KEY: "k" })).toMatchObject({ configured: false, missing: ["HIGGSFIELD_API_SECRET"] });
+    expect(imageProviderStatus({})).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
+    expect(imageProviderStatus({ HIGGSFIELD_API_KEY: "k" })).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
     expect(imageProviderStatus(env)).toMatchObject({ configured: true, provider: "higgsfield", missing: [] });
     expect(getImageProvider({})).toBeNull();
     expect(getImageProvider(env)?.id).toBe("higgsfield:z-image/turbo");
+  });
+
+  it("reads HF_CREDENTIALS (key-id:key-secret) first, like the official SDK", () => {
+    expect(imageProviderStatus({ HF_CREDENTIALS: "kid:ksecret" })).toMatchObject({ configured: true, missing: [] });
+    expect(readHiggsfieldConfig({ HF_CREDENTIALS: " kid:ksecret ", ...env })).toMatchObject({ apiKey: "kid", apiSecret: "ksecret" });
+    expect(readHiggsfieldConfig({ HF_CREDENTIALS: "new:pair", ...env })).toMatchObject({ apiKey: "new", apiSecret: "pair" });
+    for (const bad of ["kid", "kid:", ":ksecret", "a:b:c"]) {
+      expect(imageProviderStatus({ HF_CREDENTIALS: bad })).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
+    }
+    // A malformed HF_CREDENTIALS is not silently overridden by the older pair.
+    expect(imageProviderStatus({ HF_CREDENTIALS: "kid", ...env }).configured).toBe(false);
   });
 
   it("reads defaults and overrides", () => {
