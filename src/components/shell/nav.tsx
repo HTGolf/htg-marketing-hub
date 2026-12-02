@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { AgentIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
-// Phones show six tabs; Instagram, Agents and Settings live in the account menu there (see the top bar).
+// Phones show every section in a dock that scrolls sideways; the account menu in the top bar repeats a few.
 export const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon, phone: true },
-  { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
-  { href: "/calendar", label: "Calendar", Icon: CalendarIcon, phone: true },
-  { href: "/assistant", label: "Assistant", Icon: ChatIcon, phone: true },
-  { href: "/seo", label: "SEO", Icon: GlobeIcon, phone: true },
-  { href: "/instagram", label: "Instagram", Icon: InstagramIcon, phone: false },
-  { href: "/agents", label: "Agents", Icon: AgentIcon, phone: false },
-  { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
-  { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
+  { href: "/", label: "Home", Icon: HomeIcon },
+  { href: "/items", label: "Items", Icon: ItemsIcon },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
+  { href: "/assistant", label: "Assistant", Icon: ChatIcon },
+  { href: "/seo", label: "SEO", Icon: GlobeIcon },
+  { href: "/instagram", label: "Instagram", Icon: InstagramIcon },
+  { href: "/agents", label: "Agents", Icon: AgentIcon },
+  { href: "/brand", label: "Brand", Icon: BrandIcon },
+  { href: "/settings", label: "Settings", Icon: SettingsIcon },
 ];
 
 export function isActive(pathname: string, href: string) {
@@ -76,23 +77,32 @@ export function RailNav() {
   );
 }
 
-/** Phone tab bar: a floating dock above the home indicator. */
+/** Phone tab bar: a floating dock above the home indicator. Every section is in it; it scrolls sideways. */
 export function TabBar() {
   const pathname = usePathname();
+  const scroller = useRef<HTMLDivElement>(null);
+  // Keep the current section in view, so a section past the edge is never hidden after you open it.
+  useEffect(() => {
+    scroller.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
   return (
     <nav
       aria-label="Main"
       className="glass-dock fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-xl border border-line-strong p-1.5 shadow-[0_20px_40px_-10px_rgb(0_0_0/0.9)] lg:hidden"
     >
-      <div className="mx-auto grid h-[52px] max-w-lg grid-cols-6 gap-0.5">
-        {NAV.filter((n) => n.phone).map(({ href, label, Icon }) => {
+      <div
+        ref={scroller}
+        data-testid="tab-bar-scroller"
+        className="mx-auto flex h-[52px] max-w-lg gap-0.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {NAV.map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (
             <Link
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-[3px] rounded-[16px] text-[0.625rem] font-medium transition-colors duration-200 ${
+              className={`flex min-w-[4.25rem] flex-1 shrink-0 flex-col items-center justify-center gap-[3px] rounded-[16px] px-1 text-[0.625rem] font-medium transition-colors duration-200 ${
                 active ? "bg-panel-hi text-fg" : "text-muted hover:text-fg"
               }`}
             >
