@@ -143,3 +143,24 @@ describe("Higgsfield provider", () => {
     await expect(fetchFinishedImage(p, { url: "https://cdn.higgsfield.ai/page.png" }, fn)).rejects.toThrow(/isn't a JPG/);
   });
 });
+
+describe("Higgsfield request delete", () => {
+  it("calls DELETE /requests/{id} with the key and maps the answer", async () => {
+    const { deleteHiggsfieldRequest } = await import("./higgsfield");
+    const cfg = readHiggsfieldConfig({ HF_CREDENTIALS: "kid:ksecret" });
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const answer = (status: number) =>
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return new Response("{}", { status });
+      }) as typeof fetch;
+    const id = "3c90c3cc-0d44-4b50-8888-8dd25736052a";
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(200))).toBe("deleted");
+    expect(calls[0].url).toBe(`https://api.higgsfield.ai/requests/${id}`);
+    expect(calls[0].init?.method).toBe("DELETE");
+    expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("Key kid:ksecret");
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(404))).toBe("gone");
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(409))).toBe("failed");
+    expect(await deleteHiggsfieldRequest(cfg, "../x", answer(200))).toBe("failed");
+  });
+});

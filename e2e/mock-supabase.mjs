@@ -32,6 +32,7 @@ const TABLES = [
   "seo_fix_changes",
   "seo_fix_ticks",
   "seo_fix_drafts",
+  "media_assets",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -85,6 +86,11 @@ const CHECKS = {
     status: ["applying", "applied", "failed"],
   },
   seo_fix_drafts: { field: ["seo_title", "seo_description", "image_alt"], resource_type: ["product", "collection", "page", "article"] },
+  media_assets: {
+    kind: ["image", "video"],
+    origin: ["upload", "link"],
+    content_type: ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/webm"],
+  },
   item_photos: {
     tag: ["Look and feel", "Location", "Talent and wardrobe", "Product", "Shot idea"],
     source: ["upload", "generated"],
@@ -103,6 +109,11 @@ const BUCKETS = {
   "item-photos": { limit: 8 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] },
   // Migration 0008: originals and rendered JPEGs for Instagram, 15 MB.
   "instagram-media": { limit: 15 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] },
+  // Migration 0011: the Higgsfield library, 50 MB, images and videos.
+  "media-library": {
+    limit: 50 * 1024 * 1024,
+    types: ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/webm"],
+  },
 };
 const CALL_STATUSES = [null, "auto", "pending", "approved", "declined", "skipped", "failed"];
 
@@ -405,6 +416,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       return {
         id: crypto.randomUUID(), user_id: claims.sub, content: null, tool_use_id: null, tool_name: null, tool_input: null,
         status: null, summary: null, decided_at: null, created_at: t, ...row, seq: ++messageSeq,
+      };
+    }
+    if (table === "media_assets") {
+      return {
+        id: crypto.randomUUID(), title: "", prompt: null, width: null, height: null, item_id: null, provider_request_id: null,
+        created_by: claims.sub, created_at: t, ...row,
       };
     }
     if (table === "item_photos") {
@@ -866,6 +883,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.seo_fix_changes = [];
         db.seo_fix_ticks = [];
         db.seo_fix_drafts = [];
+        db.media_assets = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();
@@ -893,6 +911,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         return send(res, 200, { ok: true, count: db[body.table].length });
       }
       if (p === "/__state" && req.method === "GET") return send(res, 200, db);
+      // Test-only: store an object directly: { key: "bucket/path", type, base64 }.
+      if (p === "/__object" && req.method === "POST") {
+        const body = await readBody(req);
+        objects.set(body.key, { bytes: Buffer.from(body.base64, "base64"), type: body.type, owner: userId });
+        return send(res, 200, { ok: true });
+      }
       // Test-only: which REST requests used the service role key.
       if (p === "/__service-log" && req.method === "GET") return send(res, 200, serviceLog);
       // Test-only: change rows directly: { table, match: { col: value }, set: { col: value } }.

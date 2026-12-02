@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AgentIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
+import { AgentIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ImageIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
-// Phones show six tabs; Instagram, Agents and Settings live in the account menu there (see the top bar).
+// Phones show six tabs; Instagram, Agents, the Higgsfield library and Settings live in the account menu there (see the top bar).
 export const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon, phone: true },
   { href: "/items", label: "Items", Icon: ItemsIcon, phone: true },
@@ -13,6 +13,7 @@ export const NAV = [
   { href: "/seo", label: "SEO", Icon: GlobeIcon, phone: true },
   { href: "/instagram", label: "Instagram", Icon: InstagramIcon, phone: false },
   { href: "/agents", label: "Agents", Icon: AgentIcon, phone: false },
+  { href: "/library", label: "Higgsfield library", Icon: ImageIcon, phone: false },
   { href: "/brand", label: "Brand", Icon: BrandIcon, phone: true },
   { href: "/settings", label: "Settings", Icon: SettingsIcon, phone: false },
 ];

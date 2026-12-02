@@ -215,3 +215,32 @@ export function createHiggsfieldProvider(cfg: HiggsfieldConfig = readHiggsfieldC
     isAllowedResultUrl: (url) => isAllowedResultUrl(cfg, url),
   };
 }
+
+export type HiggsfieldDeleteResult = "deleted" | "gone" | "failed";
+
+/**
+ * Deletes a finished request's files, prompt and parameters on Higgsfield straight away (billing records stay).
+ * DELETE /requests/{id}: 200 deleted (repeatable), 404 unknown or another account's, 409 still running.
+ * Source: docs.higgsfield.ai/docs/api-reference/requests/delete-request-data, read 2026-12-02.
+ */
+export async function deleteHiggsfieldRequest(
+  cfg: HiggsfieldConfig,
+  requestId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<HiggsfieldDeleteResult> {
+  if (!JOB_ID.test(requestId)) return "failed";
+  try {
+    const res = await fetchFn(`${cfg.baseUrl}/requests/${encodeURIComponent(requestId)}`, {
+      method: "DELETE",
+      headers: { ...authHeaders(cfg), Accept: "application/json" },
+      signal: AbortSignal.timeout(15_000),
+      cache: "no-store",
+    });
+    if (res.ok) return "deleted";
+    if (res.status === 404) return "gone";
+    console.error(`[library] Higgsfield delete failed: status=${res.status}`);
+    return "failed";
+  } catch {
+    return "failed";
+  }
+}

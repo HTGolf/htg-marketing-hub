@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signOut } from "@/app/login/actions";
-import { AgentIcon, InstagramIcon, PlusIcon, SettingsIcon, SignOutIcon, SparkIcon, UserIcon } from "@/components/ui/icons";
+import { AgentIcon, ImageIcon, InstagramIcon, PlusIcon, SettingsIcon, SignOutIcon, SparkIcon, UserIcon } from "@/components/ui/icons";
 import { Mark } from "./wordmark";
 
 const SECTIONS: { prefix: string; label: string }[] = [
@@ -15,6 +15,7 @@ const SECTIONS: { prefix: string; label: string }[] = [
   { prefix: "/assistant", label: "Assistant" },
   { prefix: "/instagram", label: "Instagram" },
   { prefix: "/agents", label: "Agents" },
+  { prefix: "/library", label: "Higgsfield library" },
   { prefix: "/brand", label: "Brand vision" },
   { prefix: "/settings", label: "Settings" },
 ];
@@ -137,6 +138,10 @@ function AccountMenu({ email }: { email: string }) {
         <a href="/agents" className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-fg hover:bg-panel-2">
           <AgentIcon size={17} className="text-muted" />
           Agents
+        </a>
+        <a href="/library" className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-fg hover:bg-panel-2">
+          <ImageIcon size={17} className="text-muted" />
+          Higgsfield library
         </a>
         <a href="/settings" className="flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-fg hover:bg-panel-2">
           <SettingsIcon size={17} className="text-muted" />

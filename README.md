@@ -180,6 +180,33 @@ Each run is a billable generation (Seedance 2.5 is priced per second of video; s
 console). The script loads `.env.local` with Node's own `--env-file-if-exists`, so it needs Node 22.9 or newer and no
 extra package. It never prints the credential.
 
+### Higgsfield library
+
+**Setup:** run `supabase/migrations/0011_media_library.sql` in the Supabase SQL editor (safe to run again). It adds
+the `media_assets` table and the private `media-library` bucket (images and videos, 50 MB per file). Before it is run
+the library still shows the AI examples, and Add says to run it.
+
+`/library` (the image icon in the rail; the account menu on phones) shows every AI image and video the hub keeps:
+the "Generate an example" images from every item, plus anything the team adds. Filter by images or videos and by
+item, open one to see its prompt, download one file, or select several and download them as one zip (built in the
+browser, files stored without recompression). Home shows the newest six.
+
+**Why Add exists:** Higgsfield's public API can't list an account's generations; it only looks up a request by the
+id it returned when the request was made (docs.higgsfield.ai, read 2026-12-02). So the hub can't pull in what was
+made on the higgsfield.ai website by itself. Add takes either files from your computer (uploaded straight to the
+private bucket, then checked by content on the server) or up to 20 pasted Higgsfield result links. The server copies
+a link only from Higgsfield's own addresses (`higgsfield.ai` and the two CloudFront hosts its website serves results
+from, plus `HIGGSFIELD_RESULT_HOSTS`), checks every redirect, caps the size at 50 MB and keeps only real JPG, PNG,
+WebP, MP4, MOV or WebM files. Higgsfield deletes its own copies 7 days after a request finishes, which is another
+reason the hub keeps its own.
+
+**Delete** removes the file from the hub for everyone and can't be undone. Only the person who added an asset (or
+generated the example) can delete it, the same rule as reference photos. When the hub knows the Higgsfield request id
+(examples the hub generated), it also calls `DELETE /requests/{id}` so Higgsfield removes its files, prompt and
+parameters straight away; if that call fails, the hub copy is still deleted and Higgsfield's copy expires on its own
+within 7 days. Assets added by link or upload have no request id, so only the hub copy is deleted; delete those on
+higgsfield.ai if you want them gone there too.
+
 ## Assistant
 
 `/assistant` is a chat with an assistant that knows the brand vision, the items and their shoot plans, the
