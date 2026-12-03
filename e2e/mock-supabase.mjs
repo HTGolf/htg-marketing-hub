@@ -28,6 +28,7 @@ const TABLES = [
   "agent_actions",
   "instagram_posts",
   "instagram_post_media",
+  "instagram_design_templates",
   "instagram_outbox",
   "seo_fix_changes",
   "seo_fix_ticks",
@@ -78,6 +79,7 @@ const CHECKS = {
     status: ["draft", "scheduled", "publishing", "published", "failed"],
   },
   instagram_post_media: { kind: ["image", "video"], source: ["upload", "item_photo"] },
+  instagram_design_templates: { crop_ratio: ["1:1", "4:5", "1.91:1"] },
   instagram_outbox: { kind: ["dm", "comment_reply", "comment_hide", "comment_unhide"], status: ["sending", "sent", "failed"] },
   seo_fix_changes: {
     action: ["apply", "undo"],
@@ -149,6 +151,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     instagram_posts: [],
     instagram_post_media: [],
     instagram_outbox: [],
+    instagram_design_templates: [],
     seo_fix_changes: [],
     seo_fix_ticks: [],
     seo_fix_drafts: [],
@@ -364,9 +367,12 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     const preds = [];
     for (const [col, expr] of searchParams.entries()) {
       if (reserved.has(col)) continue;
-      const dot = expr.indexOf(".");
-      const op = expr.slice(0, dot);
-      const val = expr.slice(dot + 1);
+      // "not.is.null" and the like: the inner operator, negated.
+      const negate = expr.startsWith("not.");
+      const inner = negate ? expr.slice(4) : expr;
+      const dot = inner.indexOf(".");
+      const op = inner.slice(0, dot);
+      const val = inner.slice(dot + 1);
       const eq = (row) => String(row[col]) === val;
       const table = {
         eq,
@@ -379,7 +385,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         in: (row) => val.replace(/^\(|\)$/g, "").split(",").includes(String(row[col])),
       };
       if (!table[op]) throw new Error(`unsupported operator ${op}`);
-      preds.push(table[op]);
+      preds.push(negate ? (row) => !table[op](row) : table[op]);
     }
     return (row) => preds.every((p) => p(row));
   }
@@ -494,8 +500,11 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     if (table === "instagram_post_media") {
       return {
         id: crypto.randomUUID(), position: 0, kind: "image", source: "upload", source_photo_id: null, crop: null, final_path: null,
-        final_key: null, ig_container_id: null, created_by: claims.sub, created_at: t, ...row,
+        final_key: null, ig_container_id: null, design: null, created_by: claims.sub, created_at: t, ...row,
       };
+    }
+    if (table === "instagram_design_templates") {
+      return { id: crypto.randomUUID(), crop_ratio: "4:5", created_by: claims.sub, created_by_name: null, created_at: t, updated_at: t, ...row };
     }
     if (table === "instagram_outbox") {
       return {
@@ -880,6 +889,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.instagram_posts = [];
         db.instagram_post_media = [];
         db.instagram_outbox = [];
+        db.instagram_design_templates = [];
         db.seo_fix_changes = [];
         db.seo_fix_ticks = [];
         db.seo_fix_drafts = [];

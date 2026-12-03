@@ -4,12 +4,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Banner } from "@/components/ui/page-header";
-import { ArrowLeftIcon, ArrowRightIcon, CalendarIcon, ExternalIcon, ImageIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
+import { ArrowLeftIcon, ArrowRightIcon, CalendarIcon, CopyIcon, DownloadIcon, ExternalIcon, ImageIcon, PencilIcon, SendIcon, SparkIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
-import { MAX_CAPTION, MAX_CAROUSEL, MAX_HASHTAGS, MAX_MENTIONS, RATIO_LABEL, captionStats, maxMedia, normalizeCrop, postProblems } from "@/lib/instagram/rules";
+import { exportSizeLabel } from "@/lib/instagram/export";
+import { MAX_CAPTION, MAX_CAROUSEL, MAX_HASHTAGS, MAX_MENTIONS, RATIO_LABEL, RATIO_VALUE, captionStats, maxMedia, normalizeCrop, postProblems } from "@/lib/instagram/rules";
 import { formatTeamDateTime, goesOutNote, nextDailyCheck, utcToZoned, zonedToUtc } from "@/lib/instagram/time";
 import { CROP_RATIOS, INSTAGRAM_BUCKET, type Crop, type CropRatio, type MediaView, type PostFormat, type PostView } from "@/lib/instagram/types";
 import { createClient } from "@/lib/supabase/client";
@@ -40,6 +41,8 @@ async function readJson(res: Response | null): Promise<Record<string, unknown>> 
   if (!res) return { error: "Couldn't reach the hub. Check your connection." };
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
+
+const noSubscribe = () => () => {};
 
 /** Tomorrow at 9:00 in Los Angeles, as the schedule picker's default. */
 function defaultSlot(): { date: string; time: string } {
@@ -308,6 +311,81 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
     });
   }
 
+  async function openDesigner(mediaId?: string) {
+    await run("design", async () => {
+      if (!readOnly && !(await ensureSaved())) return null;
+      router.push(`/instagram/${saved.id}/design${mediaId ? `?media=${mediaId}` : ""}`);
+      return null;
+    });
+  }
+
+  const exportUrl = (file?: string) => `/api/instagram/posts/${saved.id}/export${file ? `?file=${file}` : ""}`;
+
+  /** Saves first (the download is rendered from what is saved), then lets the browser download the file. */
+  async function downloadFile(file?: string) {
+    await run(file ? `dl:${file}` : "dl", async () => {
+      if (!readOnly && !(await ensureSaved())) return null;
+      const res = await fetch(exportUrl(file)).catch(() => null);
+      if (!res?.ok) {
+        const body = await readJson(res);
+        setError(String(body.error ?? "Couldn't prepare the download."));
+        return null;
+      }
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "instagram-post";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      return null;
+    });
+  }
+
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(caption);
+      toast.success("Caption copied");
+    } catch {
+      setError("Couldn't copy. Select the caption and copy it by hand.");
+    }
+  }
+
+  /** Phones: the share sheet (Instagram among the apps) with the finished slides. The caption goes to the clipboard. */
+  const canShareFiles = useSyncExternalStore(
+    noSubscribe,
+    () => typeof navigator.canShare === "function",
+    () => false,
+  );
+  async function share() {
+    await run("share", async () => {
+      if (!readOnly && !(await ensureSaved())) return null;
+      const files: File[] = [];
+      for (let i = 0; i < media.length; i++) {
+        const res = await fetch(exportUrl(String(i + 1))).catch(() => null);
+        if (!res?.ok) {
+          setError("Couldn't prepare the photos to share.");
+          return null;
+        }
+        files.push(new File([await res.blob()], `${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" }));
+      }
+      if (!navigator.canShare?.({ files })) {
+        setError("This browser can't share photos to apps. Use Download instead.");
+        return null;
+      }
+      await navigator.clipboard.writeText(caption).catch(() => null);
+      try {
+        await navigator.share({ files });
+        toast.info("Caption copied: paste it in Instagram.");
+      } catch {
+        // Cancelled.
+      }
+      return null;
+    });
+  }
+
   const canSend = connection.connected && !readOnly && problems.length === 0 && media.length > 0;
   const sendBlocker = !connection.connected
     ? `Instagram isn't connected: ${connection.reason ?? "see Settings"}`
@@ -420,6 +498,16 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
                   <UploadIcon size={15} />
                   {busy === "upload" ? "Uploading…" : "Upload photos"}
                 </label>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => openDesigner()}
+                  disabled={media.length >= MAX_CAROUSEL}
+                  data-testid="ig-design-open"
+                >
+                  <SparkIcon size={15} />
+                  {busy === "design" ? "Opening…" : "Design a slide"}
+                </button>
                 {saved.itemId ? (
                   <button type="button" className="btn-ghost btn-sm" onClick={loadRefs} data-testid="ig-refs-open">
                     <ImageIcon size={15} />
@@ -428,7 +516,10 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
                 ) : null}
               </div>
             </div>
-            <p className="hint -mt-1 mb-3">JPG, PNG or WebP, up to 15 MB each. The hub crops and converts them to the JPEG Instagram needs.</p>
+            <p className="hint -mt-1 mb-3">
+              JPG, PNG or WebP, up to 15 MB each. The hub crops and converts them to the JPEG Instagram needs. Or design a slide with
+              layouts, text, brand fonts and colours.
+            </p>
 
             {refs !== null || refsError ? (
               <div className="well mb-4 p-3" data-testid="ig-refs">
@@ -464,20 +555,30 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
                       onClick={() => setSelected(i)}
                       aria-pressed={i === selected}
                       aria-label={`Photo ${i + 1}`}
-                      className={`relative block h-20 w-20 overflow-hidden rounded-sm border-2 ${i === selected ? "border-brand-hi" : "border-line"}`}
+                      className={`relative block h-24 w-24 overflow-hidden rounded-sm border-2 ${i === selected ? "border-brand-hi" : "border-line"}`}
                       data-testid="ig-media"
                     >
                       <img src={m.url ?? ""} alt="" className="h-full w-full object-cover" />
                       <span className="absolute top-1 left-1 rounded-full bg-scrim px-1.5 text-[0.6875rem] font-semibold tabular-nums">{i + 1}</span>
+                      {m.designed ? (
+                        <span className="absolute right-1 bottom-1 rounded-full bg-scrim p-1" title="Made in the designer" aria-hidden>
+                          <SparkIcon size={11} />
+                        </span>
+                      ) : null}
                     </button>
-                    <div className="mt-1 flex justify-center gap-0.5">
-                      <button type="button" className="btn-quiet h-7 w-7 px-0" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)}>
+                    <div className="mt-1 flex w-24 justify-center">
+                      <button type="button" className="btn-quiet h-7 w-6 px-0" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)}>
                         <ArrowLeftIcon size={13} />
                       </button>
-                      <button type="button" className="btn-quiet h-7 w-7 px-0" aria-label={`Remove photo ${i + 1}`} onClick={() => removeMedia(m.id)} data-testid="ig-media-remove">
+                      {m.designed ? (
+                        <button type="button" className="btn-quiet h-7 w-6 px-0" aria-label={`Edit the design of photo ${i + 1}`} title="Edit design" onClick={() => openDesigner(m.id)} data-testid="ig-media-design">
+                          <PencilIcon size={13} />
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn-quiet h-7 w-6 px-0" aria-label={`Remove photo ${i + 1}`} onClick={() => removeMedia(m.id)} data-testid="ig-media-remove">
                         <TrashIcon size={13} />
                       </button>
-                      <button type="button" className="btn-quiet h-7 w-7 px-0" aria-label={`Move photo ${i + 1} later`} disabled={i === media.length - 1} onClick={() => move(i, 1)}>
+                      <button type="button" className="btn-quiet h-7 w-6 px-0" aria-label={`Move photo ${i + 1} later`} disabled={i === media.length - 1} onClick={() => move(i, 1)}>
                         <ArrowRightIcon size={13} />
                       </button>
                     </div>
@@ -507,6 +608,15 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
               ))}
             </div>
             {format === "carousel" ? <p className="hint -mt-2 mb-3">Every photo in a carousel uses the same ratio: Instagram crops them all to the first one&apos;s.</p> : null}
+            {current?.designed && Math.abs(current.width / current.height - RATIO_VALUE[ratio]) > 0.01 ? (
+              <p className="hint -mt-1 mb-3 text-warn" data-testid="design-ratio-note">
+                This slide was designed for another shape, so it is being cropped.{" "}
+                <button type="button" className="btn-link" onClick={() => openDesigner(current.id)}>
+                  Open it in the designer
+                </button>{" "}
+                and update it to lay it out for {RATIO_LABEL[ratio]}.
+              </p>
+            ) : null}
             {current ? (
               <CropEditor
                 key={current.id}
@@ -624,6 +734,49 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
             ) : null}
           </section>
         ) : null}
+
+        <section className="card p-5 sm:p-6" aria-labelledby="export-h" data-testid="export-panel">
+          <h2 id="export-h" className="panel-title mb-1">
+            Download for Instagram
+          </h2>
+          <p className="hint mt-0 mb-4">
+            The exact files Publish would send: {media.length > 1 ? `${media.length} slides` : "the photo"} as JPEG at {exportSizeLabel(ratio)} ({RATIO_LABEL[ratio]}),
+            in order, plus the caption. Hand them to a partner, or post them from the Instagram app.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn-primary" disabled={busy !== null || media.length === 0} onClick={() => downloadFile()} data-testid="export-zip">
+              <DownloadIcon size={16} />
+              {busy === "dl" ? "Preparing…" : media.length > 1 ? "Download all (.zip)" : "Download (.zip)"}
+            </button>
+            <button type="button" className="btn-secondary" disabled={busy !== null || !caption} onClick={copyCaption} data-testid="export-copy-caption">
+              <CopyIcon size={15} />
+              Copy caption
+            </button>
+            {canShareFiles ? (
+              <button type="button" className="btn-secondary sm:hidden" disabled={busy !== null || media.length === 0} onClick={share} data-testid="export-share">
+                <SendIcon size={15} />
+                {busy === "share" ? "Preparing…" : "Share to Instagram…"}
+              </button>
+            ) : null}
+          </div>
+          {media.length ? (
+            <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]" aria-label="Single files" data-testid="export-files">
+              {media.map((m, i) => (
+                <li key={m.id}>
+                  <button type="button" className="btn-link" disabled={busy !== null} onClick={() => downloadFile(String(i + 1))} data-testid="export-file">
+                    {String(i + 1).padStart(2, "0")}.jpg
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" className="btn-link" disabled={busy !== null || !caption} onClick={() => downloadFile("caption")}>
+                  caption.txt
+                </button>
+              </li>
+            </ul>
+          ) : null}
+          {dirty && !readOnly ? <p className="hint">Downloading saves your changes first.</p> : null}
+        </section>
       </div>
 
       <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start" aria-label="Preview">

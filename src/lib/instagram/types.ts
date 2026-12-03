@@ -73,6 +73,8 @@ export interface MediaView {
   crop: Crop;
   url: string | null;
   source: "upload" | "item_photo";
+  /** Made in the slide designer (it can be opened there again). */
+  designed: boolean;
 }
 
 export interface PostView {
