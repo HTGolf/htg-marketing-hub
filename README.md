@@ -623,6 +623,31 @@ Until it is run the inbox still reads messages and comments, but sending is off 
 
 No webhooks yet: new messages appear when someone opens the inbox or presses Refresh.
 
+## Products and Create ads
+
+**Products** (in the main navigation) lists every product in the Shopify store, alphabetically, with its photos from the
+website, its price (a range when variants differ, the "compare at" price struck through when it is on sale), its type
+and a link to the live product page. Filter by On the store (active or unlisted), Drafts, Archived or All, and search by
+name, type or tag. The list is read live from the Admin API and kept for a minute; opening the page never calls a model.
+It needs the `read_products` scope (`write_products`, which Fix in Shopify already asks for, includes it).
+
+**Create ads** on a product opens a panel:
+
+- **Photos from the website**: pick which of the product's photos to use (all of the first four to start; up to 10).
+- **Write ad copy with AI**: three Meta ads from different angles (primary text, headline, description, each with a
+  Copy button), an Instagram caption and a short video ad idea, written from the product page in the brand voice. Only on
+  a click, on the cheapest model, about a cent, through the spend cap and logged in `ai_usage` as `product_ads`. Store
+  text goes to the model as marked data, never as instructions, and it is told not to invent prices, offers or specs.
+- **Make Instagram post** starts a square draft with the picked photos copied from Shopify's CDN (re-encoded as JPEG)
+  and the caption, then opens the composer, where **Design a slide** has them under "This post" for layouts, brand
+  text and AI photos.
+- **Plan a video ad** creates a Social ad item (product line from the product type) with the video idea, a brief (goal,
+  key message from the picked ad, price and link to include, placements and format) and up to six of the photos as
+  Product references, then opens it, ready for **Generate** and **Generate an example**.
+
+The server downloads only photos Shopify lists for that product, and only from `cdn.shopify.com`; nothing the browser
+sends is fetched.
+
 ## Spend cap
 
 Every AI call first sums this month's `ai_usage.cost_usd` (UTC month) and refuses if it is at or above
