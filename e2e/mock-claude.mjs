@@ -422,6 +422,19 @@ export function start({ port = 0 } = {}) {
         const who = /"(?:customer_username|username)":"([^"]+)"/.exec(text)?.[1] ?? "there";
         out = { reply: /comment/i.test(text.split("\n")[0]) ? `Thanks @${who}! Great question, we'll share more soon.` : `Hi @${who}, thanks for the details! Our junior sets do come in left-handed. We'll check the right length for 4'5" and get back to you today.` };
         usage = { input_tokens: 900, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      } else if ("ad_variants" in props) {
+        // Products page ad copy: names the product from the data block so tests can see which product it was for.
+        const name = /"name":"([^"]+)"/.exec(userTextOf(body))?.[1] ?? "This product";
+        out = {
+          ad_variants: [
+            { angle: "Spin you can feel", primary_text: `Stop guessing around the green.\nThe ${name} gives you the bite to attack the pin. Shop now.`, headline: `Meet the ${name}`.slice(0, 40), description: "Designed by Harry Taylor" },
+            { angle: "The craft", primary_text: `Cast, milled and finished by hand. The ${name} is built to the tolerances tour players expect. See it up close.`, headline: "Milled. Measured. Yours.", description: "CNC-milled face" },
+            { angle: "The offer", primary_text: `One wedge that earns its place in the bag. The ${name}, ready to ship. Tap to get yours.`, headline: "Your new scoring club", description: "Shop the wedge" },
+          ],
+          instagram_caption: `Your short game, sharpened.\nThe ${name}, designed by Harry Taylor.\nLink in bio.\n\n#harrytaylorgolf #wedges #shortgame`,
+          video_idea: `Open on a ball spinning back to the pin in slow motion. Cut to the ${name} face, then the player's grin. End card: the product, the price and Shop now.`,
+        };
+        usage = { input_tokens: 1500, output_tokens: 520, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("proposed" in props) {
         // SEO fix drafts: what is asked is on the first line; the page name comes from the store data block.
         const text = userTextOf(body);
