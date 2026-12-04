@@ -55,6 +55,43 @@ const brandCheck = {
   ],
 };
 
+// ---------------------------------------------------------------- slide designer
+const L = (o) => ({
+  type: "text", x: 0, y: 0, w: 100, h: 100, text: "", role: "body", font: "sans", weight: 400, size_px: 36, color: "#FFFFFF", align: "left",
+  uppercase: false, letter_spacing_em: 0, line_height: 1.2, tag_color: "", tag_filled: false, shape: "rect", opacity: 1, corner_radius_px: 0, ...o,
+});
+function slideOptions(about, photos) {
+  const frame = photos > 0 ? [L({ type: "photo", x: 0, y: 0, w: 1080, h: 1350 })] : [];
+  return [
+    {
+      name: "Ink and red", why: "The website's own look: bold uppercase headline on ink.", background: "#0A0A0A",
+      photo_prompt: photos ? "A wedge resting on dewy turf at sunrise, shallow depth of field" : "",
+      layers: [
+        ...frame,
+        L({ type: "shape", shape: "fade-up", x: 0, y: 500, w: 1080, h: 850, color: "#0A0A0A", opacity: 0.9 }),
+        L({ x: 76, y: 880, w: 600, h: 40, text: "Fitting", role: "tag", font: "mono", weight: 500, size_px: 24, uppercase: true, letter_spacing_em: 0.12, tag_color: "#BC133E", tag_filled: true }),
+        L({ x: 76, y: 950, w: 920, h: 220, text: about, role: "headline", font: "display", weight: 700, size_px: 104, uppercase: true, letter_spacing_em: -0.02, line_height: 0.96 }),
+        L({ x: 76, y: 1230, w: 920, h: 40, text: "HARRY TAYLOR GOLF", role: "footer", font: "mono", weight: 600, size_px: 22, uppercase: true, letter_spacing_em: 0.18, color: "#BC133E" }),
+      ],
+    },
+    {
+      name: "Paper card", why: "Calm and editorial for an education post.", background: "#F4F2EE", photo_prompt: "",
+      layers: [
+        L({ x: 86, y: 160, w: 908, h: 400, text: about, role: "headline", font: "display", weight: 700, size_px: 120, uppercase: true, letter_spacing_em: -0.02, line_height: 0.95, color: "#0A0A0A" }),
+        L({ type: "shape", shape: "line", x: 86, y: 1150, w: 908, h: 3, color: "#BC133E" }),
+        L({ x: 86, y: 1190, w: 908, h: 40, text: "HARRY TAYLOR GOLF", role: "footer", font: "mono", weight: 600, size_px: 22, uppercase: true, letter_spacing_em: 0.18, color: "#0A0A0A" }),
+      ],
+    },
+    {
+      name: "Red statement", why: "Loud and simple for an announcement.", background: "#BC133E", photo_prompt: "",
+      layers: [
+        L({ x: 86, y: 420, w: 908, h: 400, text: about, role: "headline", font: "display", weight: 700, size_px: 130, uppercase: true, letter_spacing_em: -0.02, line_height: 0.95, color: "#FFFFFF" }),
+        L({ x: 86, y: 1190, w: 908, h: 40, text: "HARRY TAYLOR GOLF", role: "footer", font: "mono", weight: 600, size_px: 22, uppercase: true, letter_spacing_em: 0.18, color: "#FFFFFF" }),
+      ],
+    },
+  ];
+}
+
 // ---------------------------------------------------------------- helpers (clarifying check, search ideas, image prompt)
 const intakeQuestions = [
   {
@@ -426,6 +463,15 @@ export function start({ port = 0 } = {}) {
           out = { proposed: `${lead} | Harry Taylor Golf`, image_alts: [] };
         }
         usage = { input_tokens: 700, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      } else if ("slides" in props) {
+        // Slide designer: three fixed options; the brief's first words become the headline so tests can see it.
+        const text = userTextOf(body);
+        const hasImage = (body.messages?.[0]?.content ?? []).some?.((b) => b.type === "image");
+        const rebuild = /REBUILD THE ATTACHED SLIDE/.test(text) && hasImage;
+        const about = rebuild ? "Rebuilt in our fonts" : (/WHAT IT'S ABOUT: ([^\n]+)/.exec(text)?.[1] ?? "Find your fit").split(/\s+/).slice(0, 4).join(" ");
+        const photos = Number(/PHOTO FRAMES PER OPTION: (\d)/.exec(text)?.[1] ?? 1);
+        out = { slides: slideOptions(about, photos) };
+        usage = { input_tokens: 3200, output_tokens: 1800, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("headline" in props) {
         out = pressDraft(body);
         usage = { input_tokens: 2400, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };

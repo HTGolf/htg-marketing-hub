@@ -527,12 +527,30 @@ so it can be pasted in the app). Unsaved changes are saved first. Route: `GET /a
 hub. It needs migration `0012_instagram_designs.sql`; before it is run the posts keep working and the designer says
 what to run.
 
-- Layouts: photo + headline, full photo, caption at the bottom, headline card, photo over a colour panel, two photos,
-  grid of four, quote. Switching layout keeps the photos and words (headline to headline, and so on).
-- Text with the brand fonts (Fraunces for headlines, Inter, Oswald condensed, bundled with the app), sizes, weights,
-  colours, alignment, capitals, italic, letter and line spacing, and "tag" outlines like the launch carousel.
-- Brand colours (fairway and deep green, HTG red, cream, sand, white, ink) plus any colour; shapes (colour blocks,
-  fades for legible text, lines, rounded panels); rounded photo frames with a colour wash.
+- Layouts in the website's look (photo + headline, full photo, caption at the bottom, ink, red and paper headline
+  cards, big number, photo over an ink panel, two photos, grid of four, quote) plus the green launch-carousel look.
+  Switching layout keeps the photos and words (headline to headline, and so on).
+- harrytaylorgolf.com's own fonts, bundled with the app: Space Grotesk (the site's headlines: bold, uppercase, tight),
+  Inter (body) and JetBrains Mono (labels and tags), plus Fraunces and Oswald. The site's numerals font (Rostex) isn't
+  included because its licence is unknown. "Match the website style" sets one text, "Use the website fonts on all
+  text" sets the whole slide.
+- Text controls: font, weight (each font's own range), size as a slider or exact pixels, colour from the brand swatches,
+  any colour or a typed hex, alignment, capitals, italic, underline, letter and line spacing, a tag behind the text
+  (filled or outline, roundness, padding), drop shadow (colour, strength, softness, offset) and letter outline.
+- Every element: exact X, Y, width and height in pixels, line up with the slide's margins or centre, rotation and
+  opacity. Photos: zoom, move inside the frame, flip, brightness, contrast, saturation, blur, black and white, colour
+  wash, rounded corners and a border. Shapes: blocks, circles, fades, lines, fill strength and outlines.
+- Colours: the website's tokens (HTG red #BC133E, ink, paper, stone, royal blue, navy, amber) and the carousel's greens
+  and sand. **Colour themes** (ink, paper, white, red, royal blue, fairway) recolour the background, headline, text,
+  tags and fades in one click.
+- **Design it with AI** ("AI design" tab): describe the slide and pick how many photos; Claude (Sonnet, agent
+  `slide_designer`, with the brand kit and brand vision) returns three complete designs in the brand fonts, previewed
+  with the slide's own photos. Picking one applies it (undo works); if a frame is empty it suggests the photo to make.
+  Route: `POST /api/instagram/posts/<id>/design/ai`.
+- **Rebuild in the brand fonts**: slides that are flat images (uploaded, or made by another AI tool with the text baked
+  in) get a pencil in the composer. The designer sends the slide image to Claude, which reads its words and layout and
+  rebuilds it as editable text in the website fonts; its photo becomes an empty frame with a suggested description for
+  a clean photo. Saving replaces the original slide.
 - Photos from the post itself, from any marketing item's reference photos, or uploaded (photos, logos). Each is copied
   into the post (`<post id>/assets/` in the `instagram-media` bucket) so later deletions don't break a design. Drag to
   move, the corner dot to resize, double-click a photo to move it inside its frame, zoom, undo and redo, arrow keys.
