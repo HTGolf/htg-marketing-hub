@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { AgentIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ImageIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
+import { AgentIcon, BoxIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, ImageIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
 // Phones show every section in a dock that scrolls sideways; the account menu in the top bar repeats a few.
 export const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon },
   { href: "/items", label: "Items", Icon: ItemsIcon },
   { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
+  { href: "/products", label: "Products", Icon: BoxIcon },
   { href: "/assistant", label: "Assistant", Icon: ChatIcon },
   { href: "/seo", label: "SEO", Icon: GlobeIcon },
   { href: "/instagram", label: "Instagram", Icon: InstagramIcon },
