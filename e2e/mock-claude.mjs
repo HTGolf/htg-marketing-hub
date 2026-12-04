@@ -391,7 +391,23 @@ export function start({ port = 0 } = {}) {
       if ("ready" in props && failIntake) {
         return send(500, { type: "error", error: { type: "api_error", message: "Internal server error" } });
       }
-      if ("enough_data" in props) {
+      if ("htg_advantages" in props) {
+        // Competitor takeaways: example pages are taken from the competitor's sample in the prompt.
+        const text = userTextOf(body);
+        const data = JSON.parse(text.slice(text.indexOf("<audit_data>") + 12, text.indexOf("</audit_data>")).replace(/\\u003c/g, "<"));
+        const pages = data.competitor.sample_pages.map((p) => p.url);
+        const faq = pages.find((u) => /faq|wedge/.test(u)) ?? pages[0];
+        out = {
+          summary: `${data.competitor.name} scores ${data.competitor.score} against our ${data.htg.score}. They win on structured data and on guiding AI assistants; we are level on technical basics.`,
+          takeaways: [
+            { title: "Add FAQ structured data to product pages", what_they_do: "Their wedge pages answer common questions and mark them up as FAQPage, so Google and AI assistants can quote the answers.", how_htg_can_use_it: "Add a short FAQ block (bounce, grind, who it suits) to each wedge page in the theme and output FAQPage structured data for it.", area: "structured", effort: "medium", impact: "high", example_pages: [faq, "https://evil.example.net/x"] },
+            { title: "Publish an llms.txt guide", what_they_do: "They publish /llms.txt, a plain guide to their key pages for AI assistants.", how_htg_can_use_it: "Add an llms.txt listing the wedge, junior set and lessons pages with one line each.", area: "ai", effort: "quick", impact: "medium", example_pages: [] },
+            { title: "Write a meta description for every page", what_they_do: "Every page they serve has its own description.", how_htg_can_use_it: "Fill the search listing description in Shopify for the products and pages the fix list shows without one.", area: "content", effort: "quick", impact: "medium", example_pages: [] },
+          ],
+          htg_advantages: ["Our home page carries Organization structured data.", "More words per page on product pages."],
+        };
+        usage = { input_tokens: 3200, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      } else if ("enough_data" in props) {
         out = suggestionsFor(userTextOf(body));
         usage = helperUsage;
       } else if ("ready" in props) {

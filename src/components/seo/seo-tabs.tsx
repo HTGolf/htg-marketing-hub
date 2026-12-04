@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const TABS = [
   { href: "/seo", label: "Site audit" },
+  { href: "/seo/competitors", label: "Competitors" },
   { href: "/seo/search", label: "Search and AI" },
   { href: "/seo/press", label: "Press and backlinks" },
 ] as const;

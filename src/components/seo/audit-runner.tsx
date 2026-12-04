@@ -25,7 +25,27 @@ async function errorText(res: Response | null, fallback: string) {
  * "Run audit" and the progress while it runs. Nothing runs on page load: the audit starts (or continues) only
  * when someone presses the button, and the browser then drives it step by step until it is done.
  */
-export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | null; hasResults: boolean }) {
+export function AuditRunner({
+  initial,
+  hasResults,
+  startUrl = "/api/seo/audits",
+  stepBase = "/api/seo/audits",
+  labels = { run: "Run audit", again: "Run audit again", busy: "Auditing…", resume: "Continue audit" },
+  testId = "run-audit",
+  doneMessage = "Audit finished.",
+  autoStart = false,
+}: {
+  initial: AuditProgress | null;
+  hasResults: boolean;
+  /** Competitor grading reuses this runner with its own routes and words. */
+  startUrl?: string;
+  stepBase?: string;
+  labels?: { run: string; again: string; busy: string; resume: string };
+  testId?: string;
+  doneMessage?: string;
+  /** Start straight away (right after a competitor was added). */
+  autoStart?: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [progress, setProgress] = useState<AuditProgress | null>(initial);
@@ -33,19 +53,28 @@ export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | 
   const [error, setError] = useState<string | null>(null);
   const stopped = useRef(false);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    stopped.current = false;
+    return () => {
       stopped.current = true;
-    },
-    [],
-  );
+    };
+  }, []);
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) return;
+    autoStarted.current = true;
+    void run();
+    // Runs once, on the first render only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   async function drive(start: AuditProgress) {
     let current = start;
     setProgress(current);
     let failures = 0;
     while (!stopped.current && current.status === "running") {
-      const res = await fetch(`/api/seo/audits/${current.id}/step`, { method: "POST" }).catch(() => null);
+      const res = await fetch(`${stepBase}/${current.id}/step`, { method: "POST" }).catch(() => null);
       if (!res || !res.ok) {
         failures += 1;
         if (failures >= 3 || (res && res.status < 500)) {
@@ -63,7 +92,7 @@ export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | 
       if (body.audit.busy) await new Promise((r) => setTimeout(r, 2000));
     }
     if (current.status === "done") {
-      toast.success(`Audit finished. Score ${current.score ?? "-"} of 100.`);
+      toast.success(`${doneMessage} Score ${current.score ?? "-"} of 100.`);
       router.refresh();
     } else if (current.status === "failed") {
       // A storefront password stop has its own panel on the page (shown after the refresh).
@@ -80,7 +109,7 @@ export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | 
         await drive(progress);
         return;
       }
-      const res = await fetch("/api/seo/audits", { method: "POST" }).catch(() => null);
+      const res = await fetch(startUrl, { method: "POST" }).catch(() => null);
       if (!res || !res.ok) {
         setError(await errorText(res, "Couldn't start the audit."));
         return;
@@ -97,9 +126,9 @@ export function AuditRunner({ initial, hasResults }: { initial: AuditProgress | 
 
   return (
     <div className="space-y-3">
-      <button type="button" className="btn-primary" onClick={run} disabled={running} data-testid="run-audit">
+      <button type="button" className="btn-primary" onClick={run} disabled={running} data-testid={testId}>
         <RefreshIcon size={16} className={running ? "animate-spin" : ""} />
-        {running ? "Auditing…" : inProgress ? "Continue audit" : hasResults ? "Run audit again" : "Run audit"}
+        {running ? labels.busy : inProgress ? labels.resume : hasResults ? labels.again : labels.run}
       </button>
       {inProgress ? (
         <div className="card w-full max-w-md p-4" role="status" aria-live="polite" data-testid="audit-progress">
