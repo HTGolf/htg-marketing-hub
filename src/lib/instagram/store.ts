@@ -107,13 +107,43 @@ export async function signedUrls(db: ServerSupabase, paths: string[], ttl = VIEW
   return urls;
 }
 
-export function toMediaView(row: MediaRow, ratio: PostRow["crop_ratio"], url: string | null): MediaView {
-  return { id: row.id, position: row.position, width: row.width, height: row.height, crop: normalizeCrop(row.width, row.height, ratio, row.crop), url, source: row.source };
+export function toMediaView(row: MediaRow, ratio: PostRow["crop_ratio"], url: string | null, designed = false): MediaView {
+  return {
+    id: row.id,
+    position: row.position,
+    width: row.width,
+    height: row.height,
+    crop: normalizeCrop(row.width, row.height, ratio, row.crop),
+    url,
+    source: row.source,
+    designed,
+  };
+}
+
+/**
+ * Which photos were made in the slide designer. A separate, forgiving read: before migration 0012 there is no
+ * design column, and the posts must keep working, so any error means "none".
+ */
+export async function designedMediaIds(db: ServerSupabase, mediaIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!mediaIds.length) return out;
+  try {
+    const { data, error } = await db.from("instagram_post_media").select("id").in("id", mediaIds).not("design", "is", null);
+    if (error) return out;
+    for (const r of (data ?? []) as { id: string }[]) out.add(r.id);
+  } catch {
+    // No design column yet.
+  }
+  return out;
 }
 
 /** Rows for the browser, with signed links to the originals (the preview crops them exactly like the server). */
 export async function toPostViews(db: ServerSupabase, posts: PostRow[], media: Map<string, MediaRow[]>, titles: Record<string, string>): Promise<PostView[]> {
-  const urls = await signedUrls(db, [...media.values()].flat().map((m) => m.source_path));
+  const all = [...media.values()].flat();
+  const [urls, designed] = await Promise.all([
+    signedUrls(db, all.map((m) => m.source_path)),
+    designedMediaIds(db, all.map((m) => m.id)),
+  ]);
   return posts.map((p) => ({
     id: p.id,
     format: p.format,
@@ -134,7 +164,7 @@ export async function toPostViews(db: ServerSupabase, posts: PostRow[], media: M
     createdByName: p.created_by_name,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
-    media: (media.get(p.id) ?? []).map((m) => toMediaView(m, p.crop_ratio, urls.get(m.source_path) ?? null)),
+    media: (media.get(p.id) ?? []).map((m) => toMediaView(m, p.crop_ratio, urls.get(m.source_path) ?? null, designed.has(m.id))),
   }));
 }
 
