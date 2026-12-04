@@ -366,12 +366,12 @@ test("references: without the image generator keys the button explains what to a
   assert.ok(await button.isDisabled());
   assert.equal(
     await refs().getByTestId("images-not-connected").innerText(),
-    "Add HIGGSFIELD_API_KEY and HIGGSFIELD_API_SECRET in Vercel to generate examples.",
+    "Add HF_CREDENTIALS (key ID:secret) in Vercel to generate examples.",
   );
   await shots("images-not-connected", { prepare: scrollToRefs });
   await page.goto(`${BARE}/settings`);
   const conn = await page.getByTestId("connection-images").innerText();
-  assert.match(conn, /Not connected[\s\S]*HIGGSFIELD_API_KEY[\s\S]*HIGGSFIELD_API_SECRET/);
+  assert.match(conn, /Not connected[\s\S]*HF_CREDENTIALS/);
   await shots("settings-images-not-connected", {
     prepare: () => page.evaluate(() => document.querySelector("[data-testid=connection-images]")?.scrollIntoView({ block: "center" })),
   });

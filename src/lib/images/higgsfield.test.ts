@@ -20,11 +20,22 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 describe("Higgsfield config", () => {
   it("is configured only with both key and secret", () => {
-    expect(imageProviderStatus({})).toMatchObject({ configured: false, missing: ["HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET"] });
-    expect(imageProviderStatus({ HIGGSFIELD_API_KEY: "k" })).toMatchObject({ configured: false, missing: ["HIGGSFIELD_API_SECRET"] });
+    expect(imageProviderStatus({})).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
+    expect(imageProviderStatus({ HIGGSFIELD_API_KEY: "k" })).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
     expect(imageProviderStatus(env)).toMatchObject({ configured: true, provider: "higgsfield", missing: [] });
     expect(getImageProvider({})).toBeNull();
     expect(getImageProvider(env)?.id).toBe("higgsfield:z-image/turbo");
+  });
+
+  it("reads HF_CREDENTIALS (key-id:key-secret) first, like the official SDK", () => {
+    expect(imageProviderStatus({ HF_CREDENTIALS: "kid:ksecret" })).toMatchObject({ configured: true, missing: [] });
+    expect(readHiggsfieldConfig({ HF_CREDENTIALS: " kid:ksecret ", ...env })).toMatchObject({ apiKey: "kid", apiSecret: "ksecret" });
+    expect(readHiggsfieldConfig({ HF_CREDENTIALS: "new:pair", ...env })).toMatchObject({ apiKey: "new", apiSecret: "pair" });
+    for (const bad of ["kid", "kid:", ":ksecret", "a:b:c"]) {
+      expect(imageProviderStatus({ HF_CREDENTIALS: bad })).toMatchObject({ configured: false, missing: ["HF_CREDENTIALS"] });
+    }
+    // A malformed HF_CREDENTIALS is not silently overridden by the older pair.
+    expect(imageProviderStatus({ HF_CREDENTIALS: "kid", ...env }).configured).toBe(false);
   });
 
   it("reads defaults and overrides", () => {
@@ -130,5 +141,26 @@ describe("Higgsfield provider", () => {
     await expect(fetchFinishedImage(p, { url: "https://cdn.higgsfield.ai/evil.png" }, fn)).rejects.toThrow(/unexpected place/);
     await expect(fetchFinishedImage(p, { url: "https://example.com/a.png" }, fn)).rejects.toThrow(/unexpected place/);
     await expect(fetchFinishedImage(p, { url: "https://cdn.higgsfield.ai/page.png" }, fn)).rejects.toThrow(/isn't a JPG/);
+  });
+});
+
+describe("Higgsfield request delete", () => {
+  it("calls DELETE /requests/{id} with the key and maps the answer", async () => {
+    const { deleteHiggsfieldRequest } = await import("./higgsfield");
+    const cfg = readHiggsfieldConfig({ HF_CREDENTIALS: "kid:ksecret" });
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const answer = (status: number) =>
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return new Response("{}", { status });
+      }) as typeof fetch;
+    const id = "3c90c3cc-0d44-4b50-8888-8dd25736052a";
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(200))).toBe("deleted");
+    expect(calls[0].url).toBe(`https://api.higgsfield.ai/requests/${id}`);
+    expect(calls[0].init?.method).toBe("DELETE");
+    expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("Key kid:ksecret");
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(404))).toBe("gone");
+    expect(await deleteHiggsfieldRequest(cfg, id, answer(409))).toBe("failed");
+    expect(await deleteHiggsfieldRequest(cfg, "../x", answer(200))).toBe("failed");
   });
 });

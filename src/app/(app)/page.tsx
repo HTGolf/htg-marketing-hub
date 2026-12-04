@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Performance, PerformanceSkeleton, UpdatedPill } from "@/components/metrics/performance";
 import { RangeControl } from "@/components/metrics/range-control";
+import { LibraryTile } from "@/components/library/home-tile";
 import { HomeSuggestions } from "@/components/suggestions/home-suggestions";
 import { ArrowRightIcon, CalendarIcon, ItemsIcon, PinIcon, PlusIcon } from "@/components/ui/icons";
 import { Banner, PageHeader, SectionHeading } from "@/components/ui/page-header";
@@ -10,6 +11,7 @@ import { StatusPill } from "@/components/ui/status";
 import { getSpendStatus } from "@/lib/ai/run";
 import { CALENDAR_SETUP_MESSAGE, entryToItem, monthKey, monthOf, shootsToItems, upNext } from "@/lib/calendar";
 import { loadEntries } from "@/lib/calendar-data";
+import { loadLibrary } from "@/lib/library-data";
 import { STATUSES, type Status } from "@/lib/constants";
 import { metricsToday, parseRangeParams, type RangeParams } from "@/lib/metrics/range";
 import {
@@ -45,7 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const supabase = await createClient();
   const today = todayIso();
 
-  const [{ data: rows, error }, { data: upcoming }, spend, calendar] = await Promise.all([
+  const [{ data: rows, error }, { data: upcoming }, spend, calendar, library] = await Promise.all([
     supabase
       .from("marketing_items")
       .select("id,title,category,product_line,status,shoot_date,shoot_location,updated_at")
@@ -58,6 +60,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       .limit(5),
     getSpendStatus(supabase).catch(() => null),
     loadEntries(supabase),
+    loadLibrary(supabase, null, { limit: 6 })
+      .then((r) => (r.error ? null : r.assets.slice(0, 6)))
+      .catch(() => null),
   ]);
 
   const items = (rows ?? []) as Row[];
@@ -422,6 +427,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           )}
         </section>
       </div>
+
+      <LibraryTile assets={library} />
     </div>
   );
 }

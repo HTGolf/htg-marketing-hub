@@ -111,7 +111,7 @@ test("assistant: nav link, empty chat and starters", async () => {
   // Phones: every section is in the bottom dock, which scrolls sideways; the account menu repeats a few.
   await page.setViewportSize(MOBILE);
   const tabs = page.locator("nav[aria-label=Main]").last();
-  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Assistant", "SEO", "Instagram", "Agents", "Brand", "Settings"]);
+  assert.deepEqual(await tabs.getByRole("link").allInnerTexts(), ["Home", "Items", "Calendar", "Products", "Assistant", "SEO", "Instagram", "Agents", "Library", "Brand", "Settings"]);
   // A section past the edge can be reached by tapping it in the dock, and it stays in view afterwards.
   await Promise.all([page.waitForURL(/\/instagram$/), tabs.getByRole("link", { name: "Instagram" }).click()]);
   await page.getByRole("heading", { name: "Instagram posts" }).waitFor();
