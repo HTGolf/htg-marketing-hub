@@ -11,6 +11,7 @@ import * as mockShopify from "./mock-shopify.mjs";
 import * as mockMeta from "./mock-meta.mjs";
 import * as mockHiggsfield from "./mock-higgsfield.mjs";
 import * as mockSite from "./mock-site.mjs";
+import * as mockRival from "./mock-rival-site.mjs";
 import * as mockGoogle from "./mock-google.mjs";
 import { AD_ACCOUNT_ID } from "./metrics-fixture.mjs";
 
@@ -70,6 +71,8 @@ const shopifyRefunds = await mockShopify.start({ variant: "refunds" });
 const meta = await mockMeta.start();
 // The storefront the SEO audit crawls (plain http on 127.0.0.1, allowed only because SEO_ALLOW_LOCAL=1 below).
 const site = await mockSite.start();
+// A competitor's store for competitor grading (on localhost, a different origin from the store).
+const rival = await mockRival.start();
 const metaDown = await mockMeta.start({ fail: true });
 // Search Console (token, sites.get, Search Analytics), for the main app server only.
 const google = await mockGoogle.start();
@@ -199,7 +202,7 @@ try {
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/seo-competitors.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
@@ -219,6 +222,7 @@ try {
     E2E_HIGGSFIELD_URL: higgsfield.url,
     E2E_CRON_SECRET: cronSecret,
     E2E_SITE_URL: site.url,
+    E2E_RIVAL_URL: rival.url,
     E2E_GOOGLE_URL: google.url,
     E2E_STOREFRONT_PASSWORD: storefrontPassword,
     E2E_SHOTS_DIR: process.env.E2E_SHOTS_DIR ?? SHOTS_DEFAULT,
@@ -237,6 +241,7 @@ try {
   await metaDown.close();
   await higgsfield.close();
   await site.close();
+  await rival.close();
   await google.close();
 }
 process.exit(failed ? 1 : 0);

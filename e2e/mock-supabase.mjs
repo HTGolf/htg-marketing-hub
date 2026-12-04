@@ -33,6 +33,8 @@ const TABLES = [
   "seo_fix_changes",
   "seo_fix_ticks",
   "seo_fix_drafts",
+  "seo_competitors",
+  "seo_competitor_audits",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -144,6 +146,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     seo_fix_changes: [],
     seo_fix_ticks: [],
     seo_fix_drafts: [],
+    seo_competitors: [],
+    seo_competitor_audits: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -504,6 +508,15 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     }
     if (table === "seo_fix_ticks") return { id: crypto.randomUUID(), ticked_by: claims.sub, ticked_by_name: null, ticked_at: t, ...row };
     if (table === "seo_fix_drafts") return { id: crypto.randomUUID(), usage_id: null, created_by: claims.sub, created_by_name: null, created_at: t, ...row };
+    if (table === "seo_competitors") return { id: crypto.randomUUID(), created_by: claims.sub, created_at: t, ...row };
+    if (table === "seo_competitor_audits") {
+      return {
+        id: crypto.randomUUID(), status: "running", phase: null, pages_done: 0, pages_planned: 0, score: null, summary: null,
+        issues: null, pages: null, site: null, state: null, error: null, version: 0, lease_until: null, takeaways: null,
+        takeaways_hash: null, takeaways_usage_id: null, takeaways_at: null, takeaways_by_name: null, created_by: claims.sub,
+        started_at: t, finished_at: null, updated_at: t, ...row,
+      };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -672,7 +685,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
           return pgError(res, 409, "23505", 'duplicate key value violates unique constraint "instagram_outbox_idempotency_key_idx"');
         }
         // Migration 0010: unique keys of the SEO fix tables.
-        const unique = { seo_fix_changes: ["idempotency_key"], seo_fix_ticks: ["site_url", "issue_code", "page_url"], seo_fix_drafts: ["resource_id", "field"] }[table];
+        const unique = { seo_fix_changes: ["idempotency_key"], seo_fix_ticks: ["site_url", "issue_code", "page_url"], seo_fix_drafts: ["resource_id", "field"], seo_competitors: ["site_url"] }[table];
         if (unique && rows.some((r) => unique.every((c) => String(r[c]) === String(raw[c])))) {
           return pgError(res, 409, "23505", `duplicate key value violates unique constraint "${table}_unique_idx"`);
         }
@@ -876,6 +889,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.seo_fix_changes = [];
         db.seo_fix_ticks = [];
         db.seo_fix_drafts = [];
+        db.seo_competitors = [];
+        db.seo_competitor_audits = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();

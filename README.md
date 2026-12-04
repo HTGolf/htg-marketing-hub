@@ -285,6 +285,25 @@ downloads still work, and ticking, Fix and Draft say to run it. The Shopify app 
 [Shopify](#shopify)); without them the section names the exact scopes to add and shows no Fix buttons, and the server
 refuses to write.
 
+### Competitors
+
+The Competitors tab grades other websites with exactly the same audit as the store (same checks, same page
+limit, same score), so the numbers line up. Add a site (a bare domain like `titleist.com` is fine; up to 10) and
+it is graded straight away; press Grade again any time. The scoreboard shows every site's overall and category
+scores next to ours. Each competitor's page shows both scores head to head, the problems our store has that they
+avoid, structured data only they use, measured facts side by side (descriptions, title lengths, social previews,
+alt text, words per page, speed, llms.txt, AI crawlers) and their own issues.
+
+"Find what we can learn" makes one AI call (Sonnet, through the spend cap, logged as `seo_competitor_takeaways`)
+that reads the comparison, not their whole site, and returns up to 6 specific things HTG could adopt, with effort,
+impact and example pages from their site. The result is saved for the team and reused until either audit changes.
+
+Grading a competitor only reads public pages, obeys their robots.txt and every address-safety rule of the audit,
+and never uses the storefront password. The newest 3 runs per competitor are kept.
+
+**Setup:** run `supabase/migrations/0013_seo_competitors.sql` (safe to run again). Until it is run the tab says so;
+the rest of the SEO area is unaffected.
+
 ### Search and AI
 
 **Google search results** reads Google Search Console with a service account (see

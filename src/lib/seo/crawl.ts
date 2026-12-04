@@ -41,6 +41,11 @@ export interface StepDeps {
   timeoutMs?: number;
   /** Overrides SEO_STOREFRONT_PASSWORD (tests). `null` means not set. */
   password?: string | null;
+  /**
+   * False for other people's sites (competitor grading): never look for a storefront password page and never
+   * post our password anywhere. Default true (our own store).
+   */
+  storefront?: boolean;
 }
 
 /** StepDeps plus this step's storefront cookies (in memory only, gone when the step ends). */
@@ -283,7 +288,7 @@ export async function runStep(state: CrawlState, cfg: Cfg, stepDeps: StepDeps = 
   const deps: RunDeps = { ...stepDeps };
   // Storefront password: checked when the run starts, and signed in again at the start of every later step of a
   // pre-launch run. The cookies stay in this step's memory; only `prelaunch` is saved with the state.
-  if (state.phase === "site" || state.prelaunch) {
+  if (deps.storefront !== false && (state.phase === "site" || state.prelaunch)) {
     const access = await checkStorefrontAccess(cfg, {
       fetchImpl: deps.fetchImpl,
       lookup: deps.lookup,

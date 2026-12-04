@@ -125,13 +125,28 @@ async function prune(supabase: ServerSupabase) {
 
 export type StepResult = Loaded<AuditProgress & { busy?: boolean }>;
 
+/** Which table a run lives in: our own store's audits, or competitor grading runs (same columns). */
+export type AuditTable = "seo_audits" | "seo_competitor_audits";
+export interface StepOptions {
+  table?: AuditTable;
+  /** Runs after a run finishes (keeps the table small). Defaults to the seo_audits pruning. */
+  prune?: (supabase: ServerSupabase) => Promise<void>;
+}
+
 /**
  * Advances a run by one time-boxed step. If another request holds the run (a second tab), returns its progress
  * without doing any work.
  */
-export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, deps: StepDeps = {}): Promise<StepResult | { ok: false; missing: false; message: string; notFound: true }> {
+export async function stepAudit(
+  supabase: ServerSupabase,
+  id: string,
+  cfg: Cfg,
+  deps: StepDeps = {},
+  opts: StepOptions = {},
+): Promise<StepResult | { ok: false; missing: false; message: string; notFound: true }> {
+  const table = opts.table ?? "seo_audits";
   const { data: row, error } = await supabase
-    .from("seo_audits")
+    .from(table)
     .select("id,status,site_url,phase,pages_done,pages_planned,score,error,state,version,lease_until")
     .eq("id", id)
     .maybeSingle();
@@ -143,7 +158,7 @@ export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, 
 
   const claimedVersion = r.version + 1;
   const { data: claimed, error: claimErr } = await supabase
-    .from("seo_audits")
+    .from(table)
     .update({ version: claimedVersion, lease_until: new Date(Date.now() + LEASE_MS).toISOString() })
     .eq("id", id)
     .eq("version", r.version)
@@ -153,7 +168,7 @@ export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, 
 
   const save = async (patch: Record<string, unknown>) => {
     const { data, error: saveErr } = await supabase
-      .from("seo_audits")
+      .from(table)
       .update({ ...patch, version: claimedVersion + 1, lease_until: null })
       .eq("id", id)
       .eq("version", claimedVersion)
@@ -195,7 +210,7 @@ export async function stepAudit(supabase: ServerSupabase, id: string, cfg: Cfg, 
       site: result.site,
       finished_at: new Date().toISOString(),
     });
-    await prune(supabase).catch(() => {});
+    await (opts.prune ?? prune)(supabase).catch(() => {});
     return saved;
   }
   return save({ state, phase: state.phase, pages_done: progress.done, pages_planned: progress.planned });
