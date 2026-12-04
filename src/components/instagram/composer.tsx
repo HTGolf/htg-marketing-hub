@@ -311,10 +311,10 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
     });
   }
 
-  async function openDesigner(mediaId?: string) {
+  async function openDesigner(mediaId?: string, rebuild = false) {
     await run("design", async () => {
       if (!readOnly && !(await ensureSaved())) return null;
-      router.push(`/instagram/${saved.id}/design${mediaId ? `?media=${mediaId}` : ""}`);
+      router.push(`/instagram/${saved.id}/design${mediaId ? `?${rebuild ? "rebuild" : "media"}=${mediaId}` : ""}`);
       return null;
     });
   }
@@ -572,6 +572,17 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
                       </button>
                       {m.designed ? (
                         <button type="button" className="btn-quiet h-7 w-6 px-0" aria-label={`Edit the design of photo ${i + 1}`} title="Edit design" onClick={() => openDesigner(m.id)} data-testid="ig-media-design">
+                          <PencilIcon size={13} />
+                        </button>
+                      ) : !readOnly ? (
+                        <button
+                          type="button"
+                          className="btn-quiet h-7 w-6 px-0"
+                          aria-label={`Rebuild photo ${i + 1} in the brand fonts`}
+                          title="Rebuild in the brand fonts (editable text)"
+                          onClick={() => openDesigner(m.id, true)}
+                          data-testid="ig-media-rebuild"
+                        >
                           <PencilIcon size={13} />
                         </button>
                       ) : null}
