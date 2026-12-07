@@ -515,6 +515,41 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<your-hub>/api/cron/in
 `*/5 * * * *`). Then set `INSTAGRAM_CHECK_EVERY_MINUTES` (e.g. `5`) and redeploy, and the composer says "within about
 5 minutes" instead. Calling it more often is safe: each post is claimed once.
 
+**Download for Instagram.** Every post has a download panel in the composer (it works without the Instagram
+connection, in any status). "Download all (.zip)" gives a folder named after the date and the caption's first words,
+with `01.jpg`, `02.jpg`… and `caption.txt`. The JPEGs are exactly what Publish would send: rendered on the server
+with the same crop, 1080 px wide, sRGB, no metadata. Single slides and the caption download on their own too, "Copy
+caption" copies it, and on phones "Share to Instagram…" opens the share sheet with the slides (the caption is copied
+so it can be pasted in the app). Unsaved changes are saved first. Route: `GET /api/instagram/posts/<id>/export`
+(`?file=2` for one slide, `?file=caption`).
+
+**The slide designer** (`/instagram/<id>/design`, "Design a slide" in the composer) makes Canva-style slides inside the
+hub. It needs migration `0012_instagram_designs.sql`; before it is run the posts keep working and the designer says
+what to run.
+
+- Layouts: photo + headline, full photo, caption at the bottom, headline card, photo over a colour panel, two photos,
+  grid of four, quote. Switching layout keeps the photos and words (headline to headline, and so on).
+- Text with the brand fonts (Fraunces for headlines, Inter, Oswald condensed, bundled with the app), sizes, weights,
+  colours, alignment, capitals, italic, letter and line spacing, and "tag" outlines like the launch carousel.
+- Brand colours (fairway and deep green, HTG red, cream, sand, white, ink) plus any colour; shapes (colour blocks,
+  fades for legible text, lines, rounded panels); rounded photo frames with a colour wash.
+- Photos from the post itself, from any marketing item's reference photos, or uploaded (photos, logos). Each is copied
+  into the post (`<post id>/assets/` in the `instagram-media` bucket) so later deletions don't break a design. Drag to
+  move, the corner dot to resize, double-click a photo to move it inside its frame, zoom, undo and redo, arrow keys.
+- "Add to post" renders the slide in the browser at 1080 px for the post's ratio and saves it as the photo's original,
+  so previews, crop, download, schedule and publish treat it like any photo. The layers are kept on the media row
+  (`design`), and the composer shows a pencil on designed slides to edit them again (updating replaces the slide).
+  If the post's ratio changes later, the composer says so and the designer lays the slide out for the new shape.
+- Reusing a look, to keep posts on brand: **Save as a template** (shared by the team, in
+  `instagram_design_templates`; photos are left out unless "Keep the photos" is ticked, for a logo or texture, and
+  kept ones are copied under `templates/<id>/`). Any slide in any post can start from a template; its words and
+  styling stay and new photos fill its empty frames. **Same look, more slides** takes picked photos and adds one slide
+  per photo (or per group, for multi-photo layouts) with the exact same layout, text, fonts and colours.
+- **New photo in this look** asks the image generator for a photo described in a sentence plus the design's style
+  line (kept with the design and its templates; the default describes premium, natural-light golf photography), shaped
+  for the selected frame. It uses the same generator, monthly AI budget and polling as References, and the photo is
+  saved in the chosen marketing item's reference photos too.
+
 **Connecting.** Publishing uses the Instagram API with Facebook Login and the same `META_ACCESS_TOKEN` as Meta Ads (a
 system user token). It needs `instagram_basic`, `instagram_content_publish`, `pages_show_list` and
 `pages_read_engagement` (the current token also has `business_management`), with the Harry Taylor Golf Page and its linked
@@ -587,6 +622,31 @@ General folder.
 Until it is run the inbox still reads messages and comments, but sending is off and the page says so.
 
 No webhooks yet: new messages appear when someone opens the inbox or presses Refresh.
+
+## Products and Create ads
+
+**Products** (in the main navigation) lists every product in the Shopify store, alphabetically, with its photos from the
+website, its price (a range when variants differ, the "compare at" price struck through when it is on sale), its type
+and a link to the live product page. Filter by On the store (active or unlisted), Drafts, Archived or All, and search by
+name, type or tag. The list is read live from the Admin API and kept for a minute; opening the page never calls a model.
+It needs the `read_products` scope (`write_products`, which Fix in Shopify already asks for, includes it).
+
+**Create ads** on a product opens a panel:
+
+- **Photos from the website**: pick which of the product's photos to use (all of the first four to start; up to 10).
+- **Write ad copy with AI**: three Meta ads from different angles (primary text, headline, description, each with a
+  Copy button), an Instagram caption and a short video ad idea, written from the product page in the brand voice. Only on
+  a click, on the cheapest model, about a cent, through the spend cap and logged in `ai_usage` as `product_ads`. Store
+  text goes to the model as marked data, never as instructions, and it is told not to invent prices, offers or specs.
+- **Make Instagram post** starts a square draft with the picked photos copied from Shopify's CDN (re-encoded as JPEG)
+  and the caption, then opens the composer, where **Design a slide** has them under "This post" for layouts, brand
+  text and AI photos.
+- **Plan a video ad** creates a Social ad item (product line from the product type) with the video idea, a brief (goal,
+  key message from the picked ad, price and link to include, placements and format) and up to six of the photos as
+  Product references, then opens it, ready for **Generate** and **Generate an example**.
+
+The server downloads only photos Shopify lists for that product, and only from `cdn.shopify.com`; nothing the browser
+sends is fetched.
 
 ## Spend cap
 
