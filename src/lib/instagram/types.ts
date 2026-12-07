@@ -86,6 +86,8 @@ export interface PostView {
   itemTitle: string | null;
   status: PostStatus;
   scheduledAt: string | null;
+  /** The day and time a draft is planned for (migration 0014); null before it runs or when not planned. */
+  plannedAt: string | null;
   scheduledByName: string | null;
   publishRequestedAt: string | null;
   publishingStartedAt: string | null;

@@ -4,11 +4,10 @@ import { Composer } from "@/components/instagram/composer";
 import { toConnectionView } from "@/components/instagram/shared";
 import { ArrowLeftIcon } from "@/components/ui/icons";
 import { Banner, PageHeader } from "@/components/ui/page-header";
-import { scheduledRunsStatus } from "@/lib/agents/config";
 import { postView } from "@/lib/instagram/api";
 import { instagramConnection } from "@/lib/instagram/graph";
 import { INSTAGRAM_SETUP_MESSAGE, InstagramMissingError } from "@/lib/instagram/store";
-import { checkEveryMinutes } from "@/lib/instagram/time";
+import { schedulingView } from "@/lib/instagram/scheduler";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -34,11 +33,11 @@ export default async function InstagramPostPage({ params }: { params: Promise<{ 
     throw e;
   }
   if (!post) notFound();
-  const [conn, { data: items }] = await Promise.all([
+  const [conn, { data: items }, sched] = await Promise.all([
     instagramConnection(),
     supabase.from("marketing_items").select("id,title").order("title", { ascending: true }).limit(500),
+    schedulingView(supabase),
   ]);
-  const runs = scheduledRunsStatus();
 
   return (
     <div>
@@ -51,7 +50,7 @@ export default async function InstagramPostPage({ params }: { params: Promise<{ 
         initial={post}
         items={(items ?? []) as { id: string; title: string }[]}
         connection={toConnectionView(conn)}
-        scheduling={{ ready: runs.ready, missing: runs.missing, everyMinutes: checkEveryMinutes() }}
+        scheduling={{ ready: sched.ready, missing: sched.missing, everyMinutes: sched.everyMinutes, stale: sched.stale }}
       />
     </div>
   );

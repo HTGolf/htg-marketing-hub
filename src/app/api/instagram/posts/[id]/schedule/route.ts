@@ -4,7 +4,7 @@ import { scheduledRunsStatus } from "@/lib/agents/config";
 import { EDITABLE, instagramErrorResponse, jsonError, postView, requirePost } from "@/lib/instagram/api";
 import { postProblems } from "@/lib/instagram/rules";
 import { resolveAccount } from "@/lib/instagram/service";
-import { approvalHash, ensureFinals, loadMedia } from "@/lib/instagram/store";
+import { approvalHash, ensureFinals, loadMedia, savePlannedAt } from "@/lib/instagram/store";
 import { zonedToUtc } from "@/lib/instagram/time";
 
 export const maxDuration = 60;
@@ -57,13 +57,15 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       .select("id");
     if (error) return jsonError(500, "Couldn't schedule the post.");
     if (!data?.length) return jsonError(409, "This post changed in the meantime. Reload the page.");
+    // The planner keeps the day if the post is unscheduled later (best effort before migration 0014).
+    await savePlannedAt(c.supabase, c.post.id, at.toISOString());
     return NextResponse.json({ post: await postView(c.supabase, c.post.id) });
   } catch (e) {
     return instagramErrorResponse(e, "schedule");
   }
 }
 
-/** Unschedules: back to draft. */
+/** Unschedules: back to draft, still planned for the same day and time. */
 export async function DELETE(_request: Request, ctx: { params: Promise<{ id: string }> }) {
   const c = await requirePost(ctx.params);
   if (!c.ok) return c.response;
@@ -75,6 +77,8 @@ export async function DELETE(_request: Request, ctx: { params: Promise<{ id: str
       .eq("status", "scheduled")
       .select("id");
     if (!data?.length) return jsonError(409, c.post.status === "publishing" ? "Too late: this post is being published right now." : "This post isn't scheduled.");
+    // It stays on the planner on the same day, as a draft.
+    if (c.post.scheduled_at) await savePlannedAt(c.supabase, c.post.id, c.post.scheduled_at);
     return NextResponse.json({ post: await postView(c.supabase, c.post.id) });
   } catch (e) {
     return instagramErrorResponse(e, "unschedule");

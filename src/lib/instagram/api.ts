@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api-route";
 import { createClient, type ServerSupabase } from "@/lib/supabase/server";
-import { InstagramMissingError, INSTAGRAM_SETUP_MESSAGE, getPost, itemTitleMap, loadMedia, nameFromEmail, toPostViews } from "./store";
+import { InstagramMissingError, INSTAGRAM_SETUP_MESSAGE, getPost, itemTitleMap, loadMedia, nameFromEmail, savePlannedAt, toPostViews } from "./store";
 import type { PostRow, PostStatus, PostView } from "./types";
 
 export { jsonError };
@@ -49,6 +49,8 @@ export async function markEdited(db: ServerSupabase, post: PostRow): Promise<{ o
     .in("status", ["scheduled", "failed"])
     .select("id");
   if (!data?.length) return { ok: false, response: jsonError(409, "This post changed in the meantime. Reload to see where it is.") };
+  // Still planned for the day it was scheduled for, so it stays on the planner.
+  if (post.status === "scheduled" && post.scheduled_at) await savePlannedAt(db, post.id, post.scheduled_at);
   return { ok: true };
 }
 

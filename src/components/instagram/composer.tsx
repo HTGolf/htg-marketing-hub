@@ -11,7 +11,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CalendarIcon, CopyIcon, DownloadIcon, Ex
 import { useToast } from "@/components/ui/toast";
 import { exportSizeLabel } from "@/lib/instagram/export";
 import { MAX_CAPTION, MAX_CAROUSEL, MAX_HASHTAGS, MAX_MENTIONS, RATIO_LABEL, RATIO_VALUE, captionStats, maxMedia, normalizeCrop, postProblems } from "@/lib/instagram/rules";
-import { formatTeamDateTime, goesOutNote, nextDailyCheck, utcToZoned, zonedToUtc } from "@/lib/instagram/time";
+import { formatTeamDateTime, goesOutNote, nextDailyCheck, utcToZoned, withinPhrase, zonedToUtc } from "@/lib/instagram/time";
 import { CROP_RATIOS, INSTAGRAM_BUCKET, type Crop, type CropRatio, type MediaView, type PostFormat, type PostView } from "@/lib/instagram/types";
 import { createClient } from "@/lib/supabase/client";
 import { CropEditor } from "./crop-editor";
@@ -22,7 +22,8 @@ interface Props {
   initial: PostView;
   items: { id: string; title: string }[];
   connection: ConnectionView;
-  scheduling: { ready: boolean; missing: string[]; everyMinutes: number | null };
+  /** everyMinutes: how soon scheduled posts go out (null: the next daily check); stale: on-time publishing stopped checking in. */
+  scheduling: { ready: boolean; missing: string[]; everyMinutes: number | null; stale?: boolean };
 }
 
 interface ItemPhoto {
@@ -65,8 +66,11 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [slot, setSlot] = useState(() => {
     if (initial.scheduledAt) return utcToZoned(initial.scheduledAt);
+    // A draft planned on the planner: schedule it for its planned day and time.
+    if (initial.plannedAt && Date.parse(initial.plannedAt) > Date.now() + 60_000) return utcToZoned(initial.plannedAt);
     return defaultSlot();
   });
+  const [plan, setPlan] = useState(() => (initial.plannedAt ? utcToZoned(initial.plannedAt) : { date: "", time: "09:00" }));
   const [refs, setRefs] = useState<ItemPhoto[] | null>(null);
   const [refsError, setRefsError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -285,6 +289,30 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
     });
   }
 
+  /** Puts the draft on a day of the planner (nothing is approved or posted), or takes it off. */
+  async function savePlan(clear = false) {
+    await run("plan", async () => {
+      const res = await fetch(`/api/instagram/posts/${saved.id}/plan`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(clear ? { clear: true } : plan),
+      }).catch(() => null);
+      const body = await readJson(res);
+      if (!res?.ok) {
+        setError(String(body.error ?? "Couldn't save the day."));
+        return null;
+      }
+      const post = body.post as PostView;
+      setSaved((s) => ({ ...s, plannedAt: post.plannedAt }));
+      if (clear) setPlan({ date: "", time: "09:00" });
+      else if (post.plannedAt && Date.parse(post.plannedAt) > Date.now() + 60_000) setSlot(utcToZoned(post.plannedAt));
+      setError(null);
+      toast.success(clear ? "Taken off the plan" : "Planned");
+      router.refresh();
+      return null;
+    });
+  }
+
   async function unschedule() {
     await run("unschedule", async () => {
       const res = await fetch(`/api/instagram/posts/${saved.id}/schedule`, { method: "DELETE" }).catch(() => null);
@@ -413,6 +441,13 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
               Scheduled for {formatTeamDateTime(saved.scheduledAt)}
               {saved.scheduledByName ? `, approved by ${saved.scheduledByName}` : ""}. {goesOutNote(new Date(saved.scheduledAt), scheduling.everyMinutes)} Changing
               the photos, crop or caption makes it a draft again.
+            </span>
+          </Banner>
+        ) : null}
+        {(status === "draft" || status === "failed") && saved.plannedAt ? (
+          <Banner tone="info" role="status">
+            <span data-testid="planned-note">
+              Planned for {formatTeamDateTime(saved.plannedAt)}. Nothing goes out until someone presses Schedule and approves it.
             </span>
           </Banner>
         ) : null}
@@ -716,6 +751,32 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
               ) : null}
             </div>
             {sendBlocker ? <p className="hint" data-testid="send-blocker">{sendBlocker}</p> : null}
+            {status === "draft" || status === "failed" ? (
+              <div className="mt-5 border-t border-line pt-4" data-testid="plan-row">
+                <p className="label">Plan it for a day</p>
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block">
+                    <span className="sr-only">Planned date</span>
+                    <input type="date" className="field" value={plan.date} onChange={(e) => setPlan({ ...plan, date: e.target.value })} data-testid="plan-date" />
+                  </label>
+                  <label className="block">
+                    <span className="sr-only">Planned time (Los Angeles)</span>
+                    <input type="time" className="field" value={plan.time} onChange={(e) => setPlan({ ...plan, time: e.target.value })} data-testid="plan-time" />
+                  </label>
+                  <button type="button" className="btn-secondary" disabled={busy !== null || !plan.date || !plan.time} onClick={() => savePlan()} data-testid="plan-save">
+                    {busy === "plan" ? "Saving…" : saved.plannedAt ? "Move" : "Put on the plan"}
+                  </button>
+                  {saved.plannedAt ? (
+                    <button type="button" className="btn-quiet" disabled={busy !== null} onClick={() => savePlan(true)} data-testid="plan-clear">
+                      Take off the plan
+                    </button>
+                  ) : null}
+                </div>
+                <p className="hint">
+                  Shows the draft on the <Link href="/instagram/plan" className="btn-link">Plan</Link> calendar so the team can see what&apos;s coming. Los Angeles time.
+                </p>
+              </div>
+            ) : null}
             {!scheduling.ready ? (
               <p className="hint" data-testid="schedule-off">
                 Scheduling is off: {scheduling.missing.join(" and ")} {scheduling.missing.length > 1 ? "aren't" : "isn't"} set in Vercel. Publish now still works.
@@ -723,8 +784,9 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
             ) : (
               <p className="hint" data-testid="cadence-note">
                 {scheduling.everyMinutes
-                  ? `Scheduled posts go out within about ${scheduling.everyMinutes} minutes of their time.`
-                  : `Scheduled posts go out at the next daily check after their time (next: ${nextCheck}, give or take an hour), unless a more frequent trigger is set up.`}
+                  ? `Scheduled posts go out automatically within ${withinPhrase(scheduling.everyMinutes)} of their time.`
+                  : `Scheduled posts go out at the next daily check after their time (next: ${nextCheck}, give or take an hour). Turn on on-time publishing on the Plan page to post at the exact time.`}
+                {scheduling.stale ? " On-time publishing is on but hasn't checked in lately: see the Plan page." : ""}
               </p>
             )}
             {connection.connected && connection.quota ? (

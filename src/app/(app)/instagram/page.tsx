@@ -3,10 +3,10 @@ import { NewPostButton } from "@/components/instagram/new-post-button";
 import { PostList } from "@/components/instagram/post-list";
 import { toConnectionView } from "@/components/instagram/shared";
 import { Banner, PageHeader } from "@/components/ui/page-header";
-import { scheduledRunsStatus } from "@/lib/agents/config";
 import { instagramConnection } from "@/lib/instagram/graph";
 import { INSTAGRAM_SETUP_MESSAGE, InstagramMissingError, itemTitleMap, listPosts, loadMedia, toPostViews } from "@/lib/instagram/store";
-import { checkEveryMinutes, formatTeamDateTime, nextDailyCheck } from "@/lib/instagram/time";
+import { schedulingView } from "@/lib/instagram/scheduler";
+import { formatTeamDateTime, nextDailyCheck, withinPhrase } from "@/lib/instagram/time";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -27,10 +27,9 @@ async function load() {
 }
 
 export default async function InstagramPage() {
-  const [data, conn] = await Promise.all([load(), instagramConnection()]);
+  const [data, conn, runs] = await Promise.all([load(), instagramConnection(), createClient().then((db) => schedulingView(db))]);
   const connection = toConnectionView(conn);
-  const runs = scheduledRunsStatus();
-  const every = checkEveryMinutes();
+  const every = runs.everyMinutes;
 
   return (
     <div className="space-y-8">
@@ -68,8 +67,9 @@ export default async function InstagramPage() {
         ) : (
           <p className="text-[0.8125rem] text-muted" data-testid="ig-cadence">
             {every
-              ? `Scheduled posts go out within about ${every} minutes of their time.`
-              : `Scheduled posts go out at the next daily check after their time (next: ${formatTeamDateTime(nextDailyCheck(new Date()))}, give or take an hour).`}
+              ? `Scheduled posts go out automatically within ${withinPhrase(every)} of their time.`
+              : `Scheduled posts go out at the next daily check after their time (next: ${formatTeamDateTime(nextDailyCheck(new Date()))}, give or take an hour). Turn on on-time publishing on the Plan tab to post at the exact time.`}
+            {runs.stale ? " On-time publishing is on but hasn't checked in lately: see the Plan tab." : ""}
           </p>
         )}
       </div>

@@ -132,7 +132,7 @@ const higgsfieldEnv = {
 const cronSecret = crypto.randomBytes(18).toString("base64url");
 const cronEnv = { SUPABASE_SERVICE_ROLE_KEY: supabase.serviceKey, CRON_SECRET: cronSecret };
 const metaEnv = (url) => ({ META_ACCESS_TOKEN: mockMeta.ACCESS_TOKEN, META_AD_ACCOUNT_ID: `act_${AD_ACCOUNT_ID}`, META_API_BASE_URL: url });
-for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "SEO_STOREFRONT_PASSWORD", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY", "GSC_API_BASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET"]) {
+for (const k of ["SHOPIFY_STORE_DOMAIN", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_BASE_URL", "META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID", "META_API_BASE_URL", "HIGGSFIELD_API_KEY", "HIGGSFIELD_API_SECRET", "HIGGSFIELD_API_BASE_URL", "HIGGSFIELD_AUTH_STYLE", "HIGGSFIELD_IMAGE_ENDPOINT", "HIGGSFIELD_PRICE_USD", "HIGGSFIELD_RESULT_HOSTS", "IMAGE_PROVIDER", "FRAME_ANCESTORS_EXTRA", "SEO_SITE_URL", "SEO_MAX_PAGES", "SEO_ALLOW_LOCAL", "SEO_STEP_SECONDS", "SEO_STOREFRONT_PASSWORD", "GSC_SITE_URL", "GSC_CLIENT_EMAIL", "GSC_PRIVATE_KEY", "GSC_API_BASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET", "VERCEL_PROJECT_PRODUCTION_URL", "INSTAGRAM_CHECK_EVERY_MINUTES"]) {
   delete env[k];
 }
 
@@ -174,6 +174,8 @@ try {
       ...higgsfieldEnv,
       ...cronEnv,
       ...gscEnv,
+      // The address on-time publishing (migration 0014) tells Supabase to call; the mock only records it.
+      VERCEL_PROJECT_PRODUCTION_URL: "hub.htg-e2e.test",
       FRAME_ANCESTORS_EXTRA: `http://localhost:${parentPort}`,
       // Short steps so the browser has to poll several times; local mode only for the mock site.
       SEO_SITE_URL: site.url,
@@ -199,7 +201,7 @@ try {
   ]);
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
-  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs", "e2e/products.test.mjs"];
+  const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs", "e2e/instagram-plan.test.mjs", "e2e/products.test.mjs"];
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,
