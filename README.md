@@ -440,7 +440,7 @@ cron entry in `vercel.json` is picked up on deploy.
 ## Instagram
 
 `/instagram` (in the rail; on phones in the account menu) is where the team composes, previews, schedules and publishes
-Instagram posts. Nothing on these pages calls the AI.
+Instagram posts. Nothing on these pages calls the AI except "Build with AI" in the composer, on a click.
 
 **The list** groups posts as Drafts, Scheduled (soonest first, with who approved it), Published (with a link to the
 post) and Failed (with the reason). **New post** starts a draft and opens the composer.
@@ -457,6 +457,23 @@ post) and Failed (with the reason). **New post** starts a draft and opens the co
   has fewer than about 800 source pixels across, because Instagram shows it 1080 px wide.
 - Caption: live counts of characters (2,200), hashtags (30) and @ tags (20), Instagram's limits.
 - Optional link to a marketing item.
+
+**Build this post with AI** (the card at the top of the composer):
+
+- Get photos in: **Upload photos**, or **Choose saved photos**, a picker of everything already in the hub: every
+  item's reference photos and AI examples, and the photos of other Instagram posts (newest first, filter by items or
+  posts, pick several in order). Picked photos are copied into the post (`POST /api/instagram/posts/<id>/media` with
+  `photoId` or `mediaId`), so later deletions elsewhere don't break it. The Photos panel has the same button.
+- Optionally say what the post is about ("Launch of the new 56° wedge, fitting day on Saturday").
+- **Build the post with AI** (`POST /api/instagram/posts/<id>/ai-build`) sends the post's photos (up to 10, as small
+  JPEG copies at most 1024 px on the long edge), the note, the linked item's title and idea, and the brand voice to
+  Claude Sonnet (agent `instagram_post_builder`, logged in `ai_usage`, inside the monthly AI cap; a few cents a post).
+  The note and item go in as a marked data block. It answers with what it saw, three captions from different angles
+  (hashtags capped at Instagram's 30), the slide order with the cover first, the crop shape, a focus point for each
+  photo, and photos it suggests leaving out (blurred or near duplicates, never the cover).
+- Review: pick a caption, tick any suggested removals, then **Use this**. It removes the ticked photos, sets the
+  caption, order, shape and each crop centred on the AI's focus point, and saves the draft. Everything stays editable;
+  nothing is scheduled or posted. Only on an explicit click; opening the composer never calls the AI.
 
 **Previews.** A phone-frame feed preview in Instagram's dark mode: the account's real username and picture (when
 connected), the image at the chosen ratio, the carousel counter and dots, and the caption cut after about 125

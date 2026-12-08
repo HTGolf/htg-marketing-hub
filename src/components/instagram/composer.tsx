@@ -10,10 +10,12 @@ import { Banner } from "@/components/ui/page-header";
 import { ArrowLeftIcon, ArrowRightIcon, CalendarIcon, CopyIcon, DownloadIcon, ExternalIcon, ImageIcon, PencilIcon, SendIcon, SparkIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { exportSizeLabel } from "@/lib/instagram/export";
-import { MAX_CAPTION, MAX_CAROUSEL, MAX_HASHTAGS, MAX_MENTIONS, RATIO_LABEL, RATIO_VALUE, captionStats, maxMedia, normalizeCrop, postProblems } from "@/lib/instagram/rules";
+import type { AiPost } from "@/lib/instagram/ai-post";
+import { MAX_CAPTION, MAX_CAROUSEL, MAX_HASHTAGS, MAX_MENTIONS, RATIO_LABEL, RATIO_VALUE, captionStats, cropAround, maxMedia, normalizeCrop, postProblems } from "@/lib/instagram/rules";
 import { formatTeamDateTime, goesOutNote, nextDailyCheck, utcToZoned, withinPhrase, zonedToUtc } from "@/lib/instagram/time";
 import { CROP_RATIOS, INSTAGRAM_BUCKET, type Crop, type CropRatio, type MediaView, type PostFormat, type PostView } from "@/lib/instagram/types";
 import { createClient } from "@/lib/supabase/client";
+import { AiBuildPanel, SavedPhotosPicker } from "./ai-build";
 import { CropEditor } from "./crop-editor";
 import { FeedPreview, GridPreview, type PreviewImage } from "./ig-preview";
 import { PLACEHOLDER_USERNAME, PostStatusChip, type ConnectionView } from "./shared";
@@ -72,6 +74,7 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
   });
   const [plan, setPlan] = useState(() => (initial.plannedAt ? utcToZoned(initial.plannedAt) : { date: "", time: "09:00" }));
   const [refs, setRefs] = useState<ItemPhoto[] | null>(null);
+  const [picker, setPicker] = useState(false);
   const [refsError, setRefsError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -105,11 +108,12 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
     }
   }
 
-  async function save(quiet = false): Promise<boolean> {
+  async function save(quiet = false, next?: { format: PostFormat; caption: string; cropRatio: CropRatio; media: MediaView[] }): Promise<boolean> {
+    const v = next ?? { format, caption, cropRatio: ratio, media };
     const res = await fetch(`/api/instagram/posts/${saved.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ format, caption, cropRatio: ratio, itemId, media: media.map((m) => ({ id: m.id, crop: m.crop })) }),
+      body: JSON.stringify({ format: v.format, caption: v.caption, cropRatio: v.cropRatio, itemId, media: v.media.map((m) => ({ id: m.id, crop: m.crop })) }),
     }).catch(() => null);
     const body = await readJson(res);
     if (!res?.ok) {
@@ -217,6 +221,58 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
       }
       return null;
     });
+  }
+
+  /** Copies picked saved photos ("item:<id>" or "post:<id>") into this post, in the order they were picked. */
+  async function addSaved(refs: string[]) {
+    setPicker(false);
+    await run("saved", async () => {
+      if (!(await ensureSaved())) return null;
+      const errors: string[] = [];
+      for (const ref of refs) {
+        const [kind, id] = ref.split(":");
+        const res = await fetch(`/api/instagram/posts/${saved.id}/media`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(kind === "item" ? { photoId: id } : { mediaId: id }),
+        }).catch(() => null);
+        const body = await readJson(res);
+        if (!res?.ok) errors.push(String(body.error ?? "A photo couldn't be added."));
+        else apply(body.post as PostView);
+      }
+      if (errors.length) setError([...new Set(errors)].join(" "));
+      else toast.success(refs.length === 1 ? "Photo added" : `${refs.length} photos added`);
+      return null;
+    });
+  }
+
+  /** Applies the AI's proposal: removes the photos the person ticked, then caption, order, shape and framing, and saves. */
+  async function applyAi(p: AiPost, nextCaption: string, remove: string[]): Promise<boolean> {
+    const done = await run("ai-apply", async () => {
+      if (!(await ensureSaved())) return null;
+      let current = media;
+      for (const id of remove) {
+        const res = await fetch(`/api/instagram/posts/${saved.id}/media/${id}`, { method: "DELETE" }).catch(() => null);
+        const body = await readJson(res);
+        if (res?.ok) current = (body.post as PostView).media;
+      }
+      const byId = new Map(current.map((m) => [m.id, m]));
+      const ordered = p.photos
+        .filter((x) => byId.has(x.mediaId))
+        .map((x) => {
+          const m = byId.get(x.mediaId)!;
+          return { ...m, crop: cropAround(m.width, m.height, p.ratio, 1, x.focusX, x.focusY) };
+        });
+      const rest = current.filter((m) => !p.photos.some((x) => x.mediaId === m.id)).map((m) => ({ ...m, crop: normalizeCrop(m.width, m.height, p.ratio, m.crop) }));
+      const nextMedia = [...ordered, ...rest];
+      const nextFormat: PostFormat = nextMedia.length > 1 ? "carousel" : "feed";
+      const ok = await save(true, { format: nextFormat, caption: nextCaption || caption, cropRatio: p.ratio, media: nextMedia });
+      if (!ok) return null;
+      setSelected(0);
+      toast.success("Post built. Check the previews, then schedule it.");
+      return { ok: true };
+    });
+    return Boolean(done);
   }
 
   async function removeMedia(id: string) {
@@ -489,6 +545,16 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
         ) : null}
 
         <fieldset disabled={readOnly || busy !== null} className="min-w-0 space-y-6">
+          {!readOnly ? (
+            <AiBuildPanel
+              postId={saved.id}
+              media={media}
+              busy={busy}
+              disabled={busy !== null}
+              onChooseSaved={() => setPicker(true)}
+              onApply={applyAi}
+            />
+          ) : null}
           <section className="card p-5 sm:p-6" aria-labelledby="format-h">
             <h2 id="format-h" className="panel-title mb-3">
               Format
@@ -542,6 +608,10 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
                 >
                   <SparkIcon size={15} />
                   {busy === "design" ? "Opening…" : "Design a slide"}
+                </button>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => setPicker(true)} disabled={media.length >= MAX_CAROUSEL} data-testid="ig-saved-open">
+                  <ImageIcon size={15} />
+                  {busy === "saved" ? "Adding…" : "Choose saved photos"}
                 </button>
                 {saved.itemId ? (
                   <button type="button" className="btn-ghost btn-sm" onClick={loadRefs} data-testid="ig-refs-open">
@@ -852,6 +922,7 @@ export function Composer({ initial, items, connection, scheduling }: Props) {
         </div>
       </aside>
 
+      <SavedPhotosPicker open={picker} postId={saved.id} room={Math.max(0, MAX_CAROUSEL - media.length)} onClose={() => setPicker(false)} onAdd={addSaved} />
       <Modal
         open={dialog !== null}
         onClose={() => busy === null && setDialog(null)}

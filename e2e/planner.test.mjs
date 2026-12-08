@@ -1,3 +1,4 @@
+// Named so it runs after instagram.test.mjs (node --test sorts files): it publishes, and the app caches the account quota for 10 minutes.
 // End-to-end tests for the Instagram planner and on-time publishing (migration 0014): the Plan calendar, drafts on
 // days, drag to move (a scheduled post keeps its approval and time of day), "+ New post on this day", the profile
 // grid preview, and turning on the Supabase pg_cron job that calls the publisher every minute.
