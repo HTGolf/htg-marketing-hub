@@ -117,8 +117,13 @@ export function checkEveryMinutes(env: Record<string, string | undefined> = proc
  */
 export function goesOutNote(scheduledAt: Date, everyMinutes: number | null, now: Date = new Date()): string {
   const from = scheduledAt.getTime() < now.getTime() ? now : scheduledAt;
-  if (everyMinutes) return `Goes out within about ${everyMinutes} minutes of ${formatTeamDateTime(from)}.`;
+  if (everyMinutes) return `Goes out within ${withinPhrase(everyMinutes)} of ${formatTeamDateTime(from)}.`;
   const tick = nextDailyCheck(from);
   const end = new Date(tick.getTime() + CRON_WINDOW_MINUTES * 60_000);
   return `Goes out at the next daily check after that: ${formatTeamDateTime(tick)} (it can run up to ${formatTeamTime(end).replace(/ [A-Z]+$/, "")}).`;
+}
+
+/** "about a minute" / "about 5 minutes". */
+export function withinPhrase(minutes: number): string {
+  return minutes <= 1 ? "about a minute" : `about ${minutes} minutes`;
 }

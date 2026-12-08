@@ -35,7 +35,7 @@ Environment variables (never commit real values):
 | `META_ACCESS_TOKEN` | Optional. A Meta system user token with `ads_read`, see below (Instagram posts and the inbox use it too) |
 | `META_AD_ACCOUNT_ID` | Optional. The ad account number (with or without `act_`) |
 | `META_PAGE_ID`, `META_IG_USER_ID` | Optional. Pin the Facebook Page or the Instagram business account posts go to, when the token can see more than one. See [Instagram](#instagram) |
-| `INSTAGRAM_CHECK_EVERY_MINUTES` | Optional. Set it only when an outside scheduler calls `/api/cron/instagram` that often; the composer then promises "within N minutes" instead of the next daily check |
+| `INSTAGRAM_CHECK_EVERY_MINUTES` | Optional. Set it only when an outside scheduler (not on-time publishing, which the hub tracks itself) calls `/api/cron/instagram` that often; the composer then promises "within N minutes" instead of the next daily check |
 | `HIGGSFIELD_API_KEY`, `HIGGSFIELD_API_SECRET` | Optional. The image generator's API key ID and secret, for "Generate an example" in References, see [Example images](#example-images-higgsfield) |
 | `HIGGSFIELD_API_BASE_URL` | Optional. Defaults to `https://api.higgsfield.ai` |
 | `HIGGSFIELD_IMAGE_ENDPOINT`, `HIGGSFIELD_AUTH_STYLE`, `HIGGSFIELD_PRICE_USD`, `HIGGSFIELD_RESULT_HOSTS` | Optional tuning, see [Example images](#example-images-higgsfield). Leave unset normally |
@@ -440,7 +440,7 @@ cron entry in `vercel.json` is picked up on deploy.
 ## Instagram
 
 `/instagram` (in the rail; on phones in the account menu) is where the team composes, previews, schedules and publishes
-Instagram posts. Nothing on these pages calls the AI.
+Instagram posts. Nothing on these pages calls the AI except "Build with AI" in the composer, on a click.
 
 **The list** groups posts as Drafts, Scheduled (soonest first, with who approved it), Published (with a link to the
 post) and Failed (with the reason). **New post** starts a draft and opens the composer.
@@ -457,6 +457,23 @@ post) and Failed (with the reason). **New post** starts a draft and opens the co
   has fewer than about 800 source pixels across, because Instagram shows it 1080 px wide.
 - Caption: live counts of characters (2,200), hashtags (30) and @ tags (20), Instagram's limits.
 - Optional link to a marketing item.
+
+**Build this post with AI** (the card at the top of the composer):
+
+- Get photos in: **Upload photos**, or **Choose saved photos**, a picker of everything already in the hub: every
+  item's reference photos and AI examples, and the photos of other Instagram posts (newest first, filter by items or
+  posts, pick several in order). Picked photos are copied into the post (`POST /api/instagram/posts/<id>/media` with
+  `photoId` or `mediaId`), so later deletions elsewhere don't break it. The Photos panel has the same button.
+- Optionally say what the post is about ("Launch of the new 56° wedge, fitting day on Saturday").
+- **Build the post with AI** (`POST /api/instagram/posts/<id>/ai-build`) sends the post's photos (up to 10, as small
+  JPEG copies at most 1024 px on the long edge), the note, the linked item's title and idea, and the brand voice to
+  Claude Sonnet (agent `instagram_post_builder`, logged in `ai_usage`, inside the monthly AI cap; a few cents a post).
+  The note and item go in as a marked data block. It answers with what it saw, three captions from different angles
+  (hashtags capped at Instagram's 30), the slide order with the cover first, the crop shape, a focus point for each
+  photo, and photos it suggests leaving out (blurred or near duplicates, never the cover).
+- Review: pick a caption, tick any suggested removals, then **Use this**. It removes the ticked photos, sets the
+  caption, order, shape and each crop centred on the AI's focus point, and saves the draft. Everything stays editable;
+  nothing is scheduled or posted. Only on an explicit click; opening the composer never calls the AI.
 
 **Previews.** A phone-frame feed preview in Instagram's dark mode: the account's real username and picture (when
 connected), the image at the chosen ratio, the carousel counter and dots, and the caption cut after about 125
@@ -501,19 +518,50 @@ it". Without the Instagram connection at the scheduled time, due posts fail with
 later by surprise. Like the agents cron it needs `CRON_SECRET` (as `Authorization: Bearer <secret>`) and
 `SUPABASE_SERVICE_ROLE_KEY`; without them Schedule is off and the pages say so (Publish now still works).
 
-**How precise scheduling is.** `vercel.json` has `{"path": "/api/cron/instagram", "schedule": "0 16 * * *"}`: once a
-day at 16:00 UTC (8 am in Los Angeles in winter, 9 am in summer). The Vercel Hobby plan allows one run per day per cron
-job and may run it any time within that hour. So on Hobby, a post scheduled for 3 pm goes out at the next morning's
-check; the schedule picker says exactly when, in Los Angeles time. To make it precise, have any scheduler call the
-endpoint more often with the secret, for example every 5 minutes:
+**How precise scheduling is.** Two ways to run the publisher:
+
+- **On-time publishing (recommended).** After migration `0014_instagram_planner.sql`, press **Turn on on-time
+  publishing** on the Plan tab. The hub asks Supabase (with the service role key) to create a `pg_cron` job,
+  `htg-instagram-publisher`, that calls `GET /api/cron/instagram` every minute through `pg_net`, with
+  `Authorization: Bearer <CRON_SECRET>`. The address and secret are kept in Supabase Vault
+  (`htg_instagram_cron_url`, `htg_instagram_cron_secret`), not in the job's text, and the three SQL functions that
+  manage the job (`instagram_scheduler_enable`, `_disable`, `_status`) can only be called with the service role.
+  The address is `https://$VERCEL_PROJECT_PRODUCTION_URL` (Vercel sets it when system environment variables are
+  exposed, the default), else the https address the page was opened on. A post scheduled for 3:15 pm then goes out
+  within about a minute of 3:15 pm. Every publisher call writes a heartbeat to `instagram_scheduler`; the Plan tab,
+  the posts list and the composer show "last check just now", and if the job stops checking in for 15 minutes they
+  say so and fall back to promising the daily check. **Turn off** removes the job and the Vault secrets. pg_cron and
+  pg_net are on every Supabase plan; if either is missing, the button says so. Each call is one cheap query when
+  nothing is due, and overlapping calls are safe: each post is claimed once.
+- **The daily Vercel cron.** `vercel.json` has `{"path": "/api/cron/instagram", "schedule": "0 16 * * *"}`: once a
+  day at 16:00 UTC (8 am in Los Angeles in winter, 9 am in summer). The Vercel Hobby plan allows one run per day per
+  cron job and may run it any time within that hour. It stays on as a backstop.
+
+Any other scheduler works too (a GitHub Actions schedule, cron-job.org, a Vercel Pro cron `*/5 * * * *`):
 
 ```bash
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<your-hub>/api/cron/instagram
 ```
 
-(a GitHub Actions schedule, cron-job.org, an uptime monitor that can send a header, or a Vercel Pro cron
-`*/5 * * * *`). Then set `INSTAGRAM_CHECK_EVERY_MINUTES` (e.g. `5`) and redeploy, and the composer says "within about
-5 minutes" instead. Calling it more often is safe: each post is claimed once.
+then set `INSTAGRAM_CHECK_EVERY_MINUTES` (e.g. `5`) so the pages promise "within about 5 minutes".
+
+**The Plan tab** (`/instagram/plan`) is a month calendar of Instagram posts in Los Angeles time:
+
+- Drafts sit on their planned day (dashed), scheduled posts at their time (red, with who approved them), posted ones
+  on the day they went out (green), failed ones in orange. Phones show a dot per post; tap a day to list it below.
+- **Drag a post to another day** to move it, keeping its time of day. A draft just gets a new planned day. A
+  scheduled post gets a new publishing time and stays approved by the same person, because what goes out (images,
+  caption, approval hash) hasn't changed; the move is refused once publishing has started, and for past days.
+- **+** on a day (or **New post on this day**) starts a draft planned for 9:00 that day and opens the composer.
+  **Drafts without a day** wait in the side panel; drag one onto a day to plan it.
+- **Profile grid, once these are out**: the upcoming posts (latest first, like Instagram) above what's already been
+  posted from the hub, as 3:4 tiles.
+- The month line counts scheduled, planned, posted and failed posts and names the coming weeks with nothing planned.
+- The composer has **Plan it for a day** (date, time, Move, Take off the plan) and says "Planned for …, nothing goes
+  out until someone presses Schedule". Schedule opens on the planned day and time. Unscheduling (or editing a
+  scheduled post) keeps the day, so the post stays on the plan as a draft. Planned drafts show on the main calendar
+  as "Instagram draft: …". Planning a day never approves or posts anything.
+- Before migration 0014 the Plan tab still shows scheduled and posted posts, and says what to run for the rest.
 
 **Download for Instagram.** Every post has a download panel in the composer (it works without the Instagram
 connection, in any status). "Download all (.zip)" gives a folder named after the date and the caption's first words,
@@ -565,6 +613,11 @@ with the reason.
 write, anon nothing), and the private `instagram-media` bucket (15 MB, JPG/PNG/WebP) with its storage policies. Until
 it is run, the Instagram pages say they aren't set up yet and the calendar works as before. `sharp` is a direct
 dependency (it renders the JPEGs).
+
+For the Plan tab and on-time publishing, also run `supabase/migrations/0014_instagram_planner.sql` (safe to run
+again). It adds `instagram_posts.planned_at`, the `instagram_scheduler` heartbeat (team can read, only the service role
+writes), turns on the `pg_cron` and `pg_net` extensions, and adds the three service-role-only functions that manage
+the every-minute job. Nothing is scheduled until someone presses Turn on on-time publishing.
 
 Not built yet: first comments, alt text, user tags, reels, and an AI "Suggest caption" (it
 would need its own saved-suggestions scope).

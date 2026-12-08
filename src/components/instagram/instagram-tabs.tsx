@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const SECTIONS = [
   { href: "/instagram", label: "Posts" },
+  { href: "/instagram/plan", label: "Plan" },
   { href: "/instagram/inbox", label: "Inbox" },
 ] as const;
 
@@ -10,7 +11,7 @@ const INBOX_VIEWS = [
   { href: "/instagram/inbox/comments", label: "Comments" },
 ] as const;
 
-/** Posts and Inbox, at the top of the Instagram pages. */
+/** Posts, Plan and Inbox, at the top of the Instagram pages. */
 export function InstagramTabs({ current }: { current: (typeof SECTIONS)[number]["href"] }) {
   return (
     <nav aria-label="Instagram sections" className="-mx-4 mb-7 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="ig-tabs">

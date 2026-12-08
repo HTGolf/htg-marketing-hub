@@ -265,8 +265,8 @@ export interface InstagramCalSource {
 }
 
 /**
- * Scheduled and published Instagram posts on the day they go out in the team's time zone (Los Angeles), under
- * Organic social. Derived at render time, never stored as calendar entries.
+ * Scheduled and published Instagram posts on the day they go out in the team's time zone (Los Angeles), and drafts
+ * on their planned day ("Instagram draft: …"), under Organic social. Derived at render time, never stored as calendar entries.
  */
 export function instagramToItems(posts: InstagramCalSource[]): CalItem[] {
   return posts
@@ -278,7 +278,7 @@ export function instagramToItems(posts: InstagramCalSource[]): CalItem[] {
       return {
         key: `instagram:${p.id}`,
         kind: "instagram" as const,
-        title: `Instagram: ${snippet || "post"}`,
+        title: `${p.status === "draft" || p.status === "failed" ? "Instagram draft" : "Instagram"}: ${snippet || "post"}`,
         channel: "Organic social" as const,
         start: day,
         end: day,

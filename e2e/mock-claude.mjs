@@ -406,6 +406,32 @@ export function start({ port = 0 } = {}) {
         const who = /"(?:customer_username|username)":"([^"]+)"/.exec(text)?.[1] ?? "there";
         out = { reply: /comment/i.test(text.split("\n")[0]) ? `Thanks @${who}! Great question, we'll share more soon.` : `Hi @${who}, thanks for the details! Our junior sets do come in left-handed. We'll check the right length for 4'5" and get back to you today.` };
         usage = { input_tokens: 900, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      } else if ("caption_options" in props) {
+        // Instagram "Build with AI": answers from what was sent (the photo count and the team note), so tests can see both.
+        const content = body.messages?.[0]?.content;
+        const n = Array.isArray(content) ? content.filter((b) => b.type === "image").length : 0;
+        const note = /"team_note":"([^"]*)"/.exec(userTextOf(body))?.[1] ?? "";
+        const topic = note && !note.startsWith("(none") ? note.split(/[.!?]/)[0] : "A good day on the course";
+        out = {
+          seen: `${n} photo${n === 1 ? "" : "s"} of wedges and a golfer on a sunny course.`,
+          caption_options: [
+            { angle: "The shot", caption: `${topic}.\nEvery wedge starts with Harry's hands on the grind.\nLink in bio.\n\n#harrytaylorgolf #wedges #shortgame` },
+            { angle: "Short-game tip", caption: `Open the face, trust the bounce.\n${topic}.\nSave this for your next range day.\n\n#golftips #shortgame #harrytaylorgolf` },
+            { angle: "The craft", caption: `Designed by a PGA pro. Built for feel.\n${topic}.\n\n#harrytaylorgolf #golf #wedges` },
+          ],
+          // The last photo first: the cover.
+          order: Array.from({ length: n }, (_, i) => n - i),
+          ratio: "4:5",
+          photos: Array.from({ length: n }, (_, i) => ({
+            photo: i + 1,
+            role: i === n - 1 ? "cover: wedge at address" : `detail ${i + 1}`,
+            focus_x: 0.3,
+            focus_y: 0.6,
+            leave_out: n >= 3 && i === 0,
+            leave_out_reason: n >= 3 && i === 0 ? "Near duplicate of another photo." : "",
+          })),
+        };
+        usage = { input_tokens: 1200 + n * 800, output_tokens: 700, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       } else if ("ad_variants" in props) {
         // Products page ad copy: names the product from the data block so tests can see which product it was for.
         const name = /"name":"([^"]+)"/.exec(userTextOf(body))?.[1] ?? "This product";

@@ -81,8 +81,27 @@ export async function loadMedia(db: ServerSupabase, postIds: string[]): Promise<
   return out;
 }
 
-/** Posts scheduled on the calendar (scheduled, publishing, published), for the calendar page. Missing table: none. */
+/**
+ * Posts on the calendar page: scheduled, publishing and published ones, plus drafts and failed posts that have a
+ * planned day (migration 0014). Missing table: none.
+ */
 export async function calendarPosts(db: ServerSupabase): Promise<{ id: string; caption: string; status: PostRow["status"]; at: string }[]> {
+  const planned: { id: string; caption: string; status: PostRow["status"]; at: string }[] = [];
+  try {
+    const { data, error } = await db
+      .from("instagram_posts")
+      .select("id,caption,status,planned_at")
+      .in("status", ["draft", "failed"])
+      .not("planned_at", "is", null)
+      .limit(1000);
+    if (!error) {
+      for (const r of (data ?? []) as { id: string; caption: string; status: PostRow["status"]; planned_at: string | null }[]) {
+        if (r.planned_at) planned.push({ id: r.id, caption: r.caption, status: r.status, at: r.planned_at });
+      }
+    }
+  } catch {
+    // Before migration 0014.
+  }
   try {
     const { data, error } = await db
       .from("instagram_posts")
@@ -92,9 +111,10 @@ export async function calendarPosts(db: ServerSupabase): Promise<{ id: string; c
     if (error) return [];
     return ((data ?? []) as Pick<PostRow, "id" | "caption" | "status" | "scheduled_at" | "published_at">[])
       .map((r) => ({ id: r.id, caption: r.caption, status: r.status, at: (r.status === "published" ? r.published_at : r.scheduled_at) ?? r.scheduled_at ?? "" }))
-      .filter((r) => r.at);
+      .filter((r) => r.at)
+      .concat(planned);
   } catch {
-    return [];
+    return planned;
   }
 }
 
@@ -137,12 +157,40 @@ export async function designedMediaIds(db: ServerSupabase, mediaIds: string[]): 
   return out;
 }
 
+/**
+ * Planned times (migration 0014). A separate, forgiving read like designedMediaIds: before the migration there is no
+ * planned_at column, and everything else must keep working, so any error means "none planned".
+ */
+export async function plannedTimes(db: ServerSupabase, postIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!postIds.length) return out;
+  try {
+    const { data, error } = await db.from("instagram_posts").select("id,planned_at").in("id", postIds).not("planned_at", "is", null);
+    if (error) return out;
+    for (const r of (data ?? []) as { id: string; planned_at: string | null }[]) if (r.planned_at) out.set(r.id, r.planned_at);
+  } catch {
+    // No planned_at column yet.
+  }
+  return out;
+}
+
+/** Saves a planned time; false when migration 0014 hasn't run (the caller says so). */
+export async function savePlannedAt(db: ServerSupabase, postId: string, at: string | null): Promise<boolean> {
+  try {
+    const { error } = await db.from("instagram_posts").update({ planned_at: at }).eq("id", postId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 /** Rows for the browser, with signed links to the originals (the preview crops them exactly like the server). */
 export async function toPostViews(db: ServerSupabase, posts: PostRow[], media: Map<string, MediaRow[]>, titles: Record<string, string>): Promise<PostView[]> {
   const all = [...media.values()].flat();
-  const [urls, designed] = await Promise.all([
+  const [urls, designed, planned] = await Promise.all([
     signedUrls(db, all.map((m) => m.source_path)),
     designedMediaIds(db, all.map((m) => m.id)),
+    plannedTimes(db, posts.map((p) => p.id)),
   ]);
   return posts.map((p) => ({
     id: p.id,
@@ -153,6 +201,7 @@ export async function toPostViews(db: ServerSupabase, posts: PostRow[], media: M
     itemTitle: p.item_id ? (titles[p.item_id] ?? null) : null,
     status: p.status,
     scheduledAt: p.scheduled_at,
+    plannedAt: planned.get(p.id) ?? null,
     scheduledByName: p.scheduled_by_name,
     publishRequestedAt: p.publish_requested_at,
     publishingStartedAt: p.publishing_started_at,

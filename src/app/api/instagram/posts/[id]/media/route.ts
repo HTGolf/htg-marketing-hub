@@ -6,11 +6,12 @@ import { MAX_CAROUSEL, cropAround } from "@/lib/instagram/rules";
 import { INSTAGRAM_BUCKET, isOwnSourcePath, loadMedia, newSourcePath } from "@/lib/instagram/store";
 import { PHOTO_BUCKET } from "@/lib/photos";
 
-const bodySchema = z.union([z.object({ path: z.string().max(200) }), z.object({ photoId: z.guid() })]);
+const bodySchema = z.union([z.object({ path: z.string().max(200) }), z.object({ photoId: z.guid() }), z.object({ mediaId: z.guid() })]);
 
 /**
  * Adds a photo to the post: either an upload the browser has just put at a path this server handed out (checked
- * here by content and deleted if it fails), or a copy of one of the linked item's reference photos.
+ * here by content and deleted if it fails), a copy of an item's reference photo, or a copy of a photo from another
+ * Instagram post ("Choose saved photos").
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const c = await requirePost(ctx.params);
@@ -41,6 +42,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     if (uploadedPath) {
       const { data: blob, error } = await bucket.download(uploadedPath);
       if (error || !blob) return jsonError(400, "The upload didn't arrive. Please try again.");
+      bytes = new Uint8Array(await blob.arrayBuffer());
+    } else if ("mediaId" in body) {
+      const { data: other } = await c.supabase.from("instagram_post_media").select("id,post_id,source_path").eq("id", body.mediaId).maybeSingle<{ id: string; post_id: string; source_path: string }>();
+      if (!other) return jsonError(404, "That photo isn't available any more.");
+      const { data: blob, error } = await bucket.download(other.source_path);
+      if (error || !blob) return jsonError(400, "That photo couldn't be read.");
       bytes = new Uint8Array(await blob.arrayBuffer());
     } else {
       photoId = (body as { photoId: string }).photoId;

@@ -33,6 +33,7 @@ const TABLES = [
   "seo_fix_changes",
   "seo_fix_ticks",
   "seo_fix_drafts",
+  "instagram_scheduler",
 ];
 // Row level security from migration 0003: these rows are visible to and writable by their owner only.
 const OWNER_TABLES = new Set(["assistant_conversations", "assistant_messages"]);
@@ -144,6 +145,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     seo_fix_changes: [],
     seo_fix_ticks: [],
     seo_fix_drafts: [],
+    instagram_scheduler: [],
+    // Migration 0014: the pg_cron job the hub turns on through instagram_scheduler_enable (test view of cron.job + vault).
+    cron_jobs: [],
   };
   // Storage objects: "bucket/path" -> { bytes, type, owner }.
   const objects = new Map();
@@ -504,6 +508,9 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
     }
     if (table === "seo_fix_ticks") return { id: crypto.randomUUID(), ticked_by: claims.sub, ticked_by_name: null, ticked_at: t, ...row };
     if (table === "seo_fix_drafts") return { id: crypto.randomUUID(), usage_id: null, created_by: claims.sub, created_by_name: null, created_at: t, ...row };
+    if (table === "instagram_scheduler") {
+      return { id: 1, enabled: false, every_minutes: null, enabled_by_name: null, enabled_at: null, last_check_at: null, last_result: null, updated_at: t, ...row };
+    }
     if (table === "brand_vision") return { id: true, updated_at: t, ...row };
     return { id: true, monthly_cap_usd: 200, ...row };
   }
@@ -588,6 +595,29 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
       return pgError(res, 401, "42501", "permission denied for table " + table);
     }
     serviceLog.push({ table, method: req.method, service });
+    // Migration 0014's functions: service role only (EXECUTE is revoked from authenticated and anon).
+    if (table.startsWith("rpc/")) {
+      const fn = table.slice(4);
+      if (!["instagram_scheduler_enable", "instagram_scheduler_disable", "instagram_scheduler_status"].includes(fn) || missingTables.has("instagram_scheduler")) {
+        return pgError(res, 404, "PGRST202", `Could not find the function public.${fn} in the schema cache`);
+      }
+      if (!service) return pgError(res, 403, "42501", `permission denied for function ${fn}`);
+      const args = req.method === "POST" ? await readBody(req) : {};
+      if (fn === "instagram_scheduler_enable") {
+        const url = String(args.p_url ?? "").replace(/\/+$/, "");
+        if (!/^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?$/.test(url)) return pgError(res, 400, "P0001", "The hub address must be https://your-domain with no path.");
+        if (String(args.p_secret ?? "").length < 16) return pgError(res, 400, "P0001", "CRON_SECRET must be at least 16 characters.");
+        const every = Number(args.p_every_minutes ?? 1);
+        db.cron_jobs = [{ jobname: "htg-instagram-publisher", schedule: every === 1 ? "* * * * *" : `*/${every} * * * *`, active: true, url: `${url}/api/cron/instagram`, secret: args.p_secret }];
+        return send(res, 200, { ok: true, schedule: db.cron_jobs[0].schedule });
+      }
+      if (fn === "instagram_scheduler_disable") {
+        db.cron_jobs = [];
+        return send(res, 200, { ok: true });
+      }
+      const job = db.cron_jobs[0];
+      return send(res, 200, { job: Boolean(job), active: Boolean(job?.active), schedule: job?.schedule ?? null });
+    }
     if (missingTables.has(table)) {
       return pgError(res, 404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
     }
@@ -876,6 +906,8 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         db.seo_fix_changes = [];
         db.seo_fix_ticks = [];
         db.seo_fix_drafts = [];
+        db.instagram_scheduler = [];
+        db.cron_jobs = [];
         serviceLog.length = 0;
         objects.clear();
         storageTokens.clear();
