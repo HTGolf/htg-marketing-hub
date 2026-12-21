@@ -30,6 +30,10 @@ test("HTG funnels, editable layers and Luna proposals", async () => {
       await page.locator("summary").click();
       assert.equal(await choices.last().getAttribute("aria-pressed"), "true");
       await page.screenshot({ path: path.join(dir, slug + "-guide.png"), fullPage: true });
+      await page.setViewportSize({ width: 390, height: 680 });
+      const hero = await page.locator("main img").boundingBox();
+      assert.ok(Math.abs(hero.height - hero.width * 1304 / 1200) < 1, "Keep the full logo and wave on short phones");
+      await page.setViewportSize({ width: 1440, height: 1000 });
     }
     await page.goto(base + "/email");
     await page.fill("#email", process.env.E2E_EMAIL);

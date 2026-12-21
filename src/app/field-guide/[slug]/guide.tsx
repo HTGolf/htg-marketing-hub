@@ -16,7 +16,9 @@ export function FieldGuide({ guide: g, start }: { guide: Guide; start: number })
       <div className="mx-auto grid max-w-[1260px] lg:grid-cols-2">
         <div>
           <img
-            className="w-full max-lg:max-h-[44svh] object-cover object-[center_32%] lg:sticky lg:top-0"
+            width={1200}
+            height={1304}
+            className="mx-auto h-auto w-full max-lg:max-w-[520px] lg:sticky lg:top-0"
             alt={photo(g.hero).name}
             src={photo(g.hero).url}
           />
@@ -57,7 +59,7 @@ export function FieldGuide({ guide: g, start }: { guide: Guide; start: number })
           <h2 style={display} className="mb-4 text-4xl font-bold uppercase">
             {g.close}
           </h2>
-          <p>{g.summary}</p>
+          <p className="whitespace-pre-line">{g.summary}</p>
           <a className="mt-5 inline-block rounded-full px-7 py-4 font-bold" style={dark} href={shop(g.target)}>
             {links[g.target][0]} →
           </a>
