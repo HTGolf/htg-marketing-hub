@@ -16,6 +16,14 @@ const names = {
   tool: "HTG divot tool in satin steel",
   towel: "Black, pink and navy magnetic towels",
   logo: "Harry Taylor Golf",
+  repair: "Divot tool in use on the green",
+  opener: "Opening a bottle after the round",
+  lofts: "Three lofts, one set. HTG 52°, 56° and 60° wedges on the course.",
+  rotation: "A fresh grip. Three cabretta leather gloves for your rotation.",
+  greens: "On the green, off the clock. The HTG divot tool and bottle opener.",
+  sand: "Out of the sand. A 56° wedge behind a ball in a bunker.",
+  change: "Time for a change? A fresh glove ready on the first tee.",
+  clubhouse: "From the green to the clubhouse. The bottle opener in action.",
 };
 export type Photo = keyof typeof names;
 export const photo = (key: Photo) => ({

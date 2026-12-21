@@ -8,11 +8,18 @@ import { brandVoice } from "@/lib/instagram/inbox-draft";
 import { contactSchema } from "@/lib/email/import";
 import { draftSchema, problem, copySchema } from "@/lib/email/model";
 import { emailSetup, deliver, loadBoard } from "@/lib/email/server";
+import { compose, creativeDirections, planSchema } from "@/lib/email/compose";
 
 const version = { id: z.guid(), revision: z.int().positive() };
 const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("refresh") }),
   z.object({ op: z.literal("write"), brief: z.string().trim().min(2).max(8000) }),
+  z.object({
+    op: z.literal("compose"),
+    brief: z.string().trim().min(2).max(8000),
+    single: z.boolean(),
+    context: z.string().max(1800),
+  }),
   z.object({ op: z.literal("save"), draft: draftSchema, existing: z.object(version).optional() }),
   z.object({ op: z.literal("test"), draft: draftSchema }),
   z.object({ op: z.literal("import"), contacts: z.array(contactSchema).min(1).max(10000) }),
@@ -31,8 +38,26 @@ export async function POST(request: Request) {
   const setup = emailSetup(user.id);
   try {
     if (a.op === "refresh") return Response.json({ board: await loadBoard() });
-    if (a.op === "write") {
+    if (a.op === "write" || a.op === "compose") {
       const { data } = await supabase.from("brand_vision").select("content").maybeSingle();
+      if (a.op === "compose") {
+        const plan = await runStructured({
+          supabase,
+          agent: "email_copy",
+          model: HELPER_MODEL,
+          itemId: null,
+          schema: planSchema,
+          maxTokens: 3000,
+          system: creativeDirections(a.single) + brandVoice(data?.content),
+          user: JSON.stringify({ brief: a.brief, context: a.context }),
+        });
+        if (a.single ? plan.sections.length !== 1 : plan.sections.length < 3 || plan.sections.length > 5)
+          return fail("Luna returned an incomplete layout. Try a more specific brief.", 422);
+        const result = draftSchema.safeParse(compose(plan, a.single));
+        if (!result.success || problem(result.data))
+          return fail("Luna returned an incomplete draft. Try a shorter brief.", 422);
+        return Response.json({ proposal: result.data });
+      }
       const copy = await runStructured({
         supabase,
         agent: "email_copy",

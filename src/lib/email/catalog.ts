@@ -3,28 +3,23 @@ import { template, type Template } from "./design";
 import { emptyDraft, type Draft } from "./model";
 import { photo, type Photo } from "./photos";
 
-const product = "/products/";
-export const links = {
-  Shop: ["Shop Harry Taylor Golf", "/"],
-  Wedges: ["Shop wedges", product + "the-three-wedge-set-52-56-60"],
-  Gap: ["Shop the 52°", product + "tour-forged-gap-wedge-52"],
-  Sand: ["Shop the 56°", product + "tour-forged-sand-wedge-56"],
-  Lob: ["Shop the 60°", product + "tour-forged-lob-wedge-60"],
-  Gloves: ["Shop the 3-pack", product + "htg-cabretta-leather-golf-glove-3-pack"],
-  Towel: ["Shop the towel", product + "magnetic-golf-towel"],
-  Tool: ["Shop the divot tool", product + "htg-divot-tool-bottle-opener"],
-  Story: ["Meet Harry", "/pages/our-story"],
-  Wind: ["Read the guide", "/blogs/news/how-to-hit-a-knockdown-wedge-shot"],
-  Loft: ["Compare the lofts", "/blogs/news/52-56-60-vs-50-54-58-three-wedge-setup"],
-  Flop: ["See the technique", "/blogs/news/how-to-hit-a-flop-shot-60-degree-wedge"],
-} as const;
+import { links, type Target } from "./shop";
+import { funnels, buildFunnel } from "./funnels";
 const red = "#BC133E",
   ink = "#0A0A0A",
   bone = "#F4F2EE",
   white = "#FFFFFF";
-export const categories = ["HTG originals", "Holidays", "Deals", "Golf season", "Products", "Customer care"] as const;
+export const categories = [
+  "Funnels",
+  "HTG originals",
+  "Holidays",
+  "Deals",
+  "Golf season",
+  "Products",
+  "Customer care",
+] as const;
 export type Category = (typeof categories)[number];
-export type Target = keyof typeof links;
+export { links, type Target } from "./shop";
 type Style = "cover" | "ticket" | "story" | "split" | "night" | "guide" | "letter" | "poster";
 type Spec = [
   name: string,
@@ -47,6 +42,7 @@ export type Design = {
   subject: string;
   detail?: string;
   base?: Template;
+  guide?: string;
 };
 const group = (category: Category, rows: Spec[]): Design[] =>
   rows.map(([name, style, photo, target, headline, body, subject, detail]) => ({
@@ -946,7 +942,16 @@ const basics = group("Customer care", [
   ["Product feature", "cover", "grip", "Gloves", "It starts with the grip.", "A classic product introduction."],
   ["Blank", "letter", "green", "Shop", "Start from scratch", "Create your own design."],
 ]).map((d) => ({ ...d, base: d.name as Template }));
-export const catalog: Design[] = [...originals, ...holiday, ...deals, ...season, ...products, ...care, ...basics];
+export const catalog: Design[] = [
+  ...funnels,
+  ...originals,
+  ...holiday,
+  ...deals,
+  ...season,
+  ...products,
+  ...care,
+  ...basics,
+];
 
 export const featured = originals.find((d) => d.name === "The wedge set")!;
 export const retail: Partial<Record<Target, Photo>> = {
@@ -966,6 +971,7 @@ export type Offer = { offer: string; code: string; terms: string; destination: s
 export const destination = (d: Design) => "https://harrytaylorgolf.com" + links[d.target][1];
 export function campaign(d: Design, deal?: Offer): Draft {
   if (d.base) return template(d.base);
+  if (d.guide) return buildFunnel(d, deal);
   const { style, headline, body } = d;
   const url = deal?.destination.trim() || destination(d);
   const label = links[d.target][0].toUpperCase() + "  →";

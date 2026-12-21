@@ -6,6 +6,7 @@ import { ArrowRightIcon, SparkIcon, ImageIcon, PlusIcon } from "@/components/ui/
 import { type Draft, type Setup } from "@/lib/email/model";
 import { type Block, type BlockKind, makeBlock, MAX_BLOCKS, imageSource } from "@/lib/email/blocks";
 import { Rows } from "./rows";
+import { Generate } from "./generate";
 import { labels, place } from "@/lib/email/design";
 import { Inspector, Library, SymbolIcon, Tool } from "./controls";
 import ui from "./designer.module.css";
@@ -198,6 +199,7 @@ export function Designer({
     function keys(event: KeyboardEvent) {
       if (
         busy ||
+        document.querySelector("dialog[open]") ||
         !(event.metaKey || event.ctrlKey) ||
         (event.target as Element)?.closest("input, textarea, [contenteditable]")
       )
@@ -298,13 +300,14 @@ export function Designer({
     <div className={ui.designer}>
       {art && (
         <Graphic
+          storageKey={rowsKey + ":art"}
           storage={setup.storage}
           src={imageSource(
             (selected?.kind === "image"
               ? secondary && selected.second
                 ? selected.second
                 : selected
-              : blocks.find((b) => b.kind === "image" && b.id !== "masthead")
+              : blocks.find((b) => b.kind === "image" && b.id !== "masthead" && b.src !== "/email-assets/logo.png")
             )?.src || "",
           )}
           close={() => setArt(false)}
@@ -396,6 +399,10 @@ export function Designer({
               <>
                 <button className="btn-secondary btn-sm w-full" onClick={browse}>
                   Browse templates
+                </button>
+                <button className="btn-secondary btn-sm w-full" onClick={() => addPanel("Luna")}>
+                  <SparkIcon size={15} />
+                  Build with AI
                 </button>
                 <h3 className={ui.section}>Add a block</h3>
                 <div className={ui.pieces}>
@@ -491,9 +498,26 @@ export function Designer({
                   value={brief}
                   onChange={(e) => setBrief(e.target.value)}
                 />
-                <button className="btn-primary btn-sm" disabled={!setup.ai || brief.trim().length < 2} onClick={write}>
+                <Generate
+                  draft={draft}
+                  index={index}
+                  brief={brief}
+                  enabled={setup.ai && !busy}
+                  apply={(proposal, single) => {
+                    if (single) insertRow(proposal.blocks!);
+                    else {
+                      update({ ...proposal, segment: draft.segment });
+                      focusBlock(proposal.blocks![0].id, true);
+                    }
+                  }}
+                />
+                <button
+                  className="btn-secondary btn-sm"
+                  disabled={busy || !setup.ai || brief.trim().length < 2}
+                  onClick={write}
+                >
                   <SparkIcon size={14} />
-                  Draft with Luna
+                  Rewrite copy only
                 </button>
                 <p className={ui.hint}>
                   {setup.ai

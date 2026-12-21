@@ -15,6 +15,7 @@ import {
 import { template } from "@/lib/email/design";
 import { renderEmail, https, type Draft } from "@/lib/email/model";
 import { photo } from "@/lib/email/photos";
+import { guidePath } from "@/lib/email/guides";
 import { CloseIcon, ArrowLeftIcon, ArrowRightIcon, SearchIcon, PlusIcon } from "@/components/ui/icons";
 import ui from "./templates.module.css";
 
@@ -26,6 +27,7 @@ const normalize = (s: string) =>
     .trim();
 const library = catalog.filter((d) => d.base !== "Blank");
 const picks = [
+  ...catalog.filter((d) => d.guide).map((d) => d.name),
   "The wedge set",
   "The glove launch",
   "Divot tool feature",
@@ -45,6 +47,13 @@ const ordered = [
 ];
 const filters = ["All", ...categories, "Favorites"];
 function Cover({ design: d }: { design: Design }) {
+  if (d.guide)
+    return (
+      <span className={ui.cover} aria-hidden>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo(d.photo).url} alt="" className="h-full w-full object-cover object-top" />
+      </span>
+    );
   const dark = d.style === "night" || d.style === "poster";
   return (
     <span
@@ -97,6 +106,14 @@ function Customize({ d, use, replace }: { d: Design; use: (draft: Draft) => void
       <div className={ui.options}>
         <p className={ui.type}>{d.category}</p>
         <h3>{d.name}</h3>
+        {d.guide && (
+          <div className="text-sm">
+            Editable email with linked choices. The public guide stays separate from your draft.
+            <a className="btn-secondary btn-sm mt-2" href={guidePath(d.guide)} target="_blank" rel="noopener">
+              Try interactive guide ↗
+            </a>
+          </div>
+        )}
         <div>
           <div className="label">Subject line</div>
           <strong>{draft.subject}</strong>

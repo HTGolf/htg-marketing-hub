@@ -391,7 +391,12 @@ export function start({ port = 0 } = {}) {
       if ("ready" in props && failIntake) {
         return send(500, { type: "error", error: { type: "api_error", message: "Internal server error" } });
       }
-      if ("enough_data" in props) {
+      if ("palette" in props && "sections" in props && "preheader" in props) {
+        const headings = userTextOf(body).includes("one practice tip") ? ["Practice from the sand"] : ["Meet your wedges", "Try the range", "Pick your loft"];
+        out = { subject: "Wedge practice", preheader: "Take ten to the range", palette: "coast", sections:
+          headings.map(heading => ({ heading, body: "Compare your carry distances.", button: "Shop wedges", photo: "bunker", product: "Wedges" })) };
+        usage = helperUsage;
+      } else if ("enough_data" in props) {
         out = suggestionsFor(userTextOf(body));
         usage = helperUsage;
       } else if ("ready" in props) {

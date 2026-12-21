@@ -160,7 +160,9 @@ export function renderVisual(d: Draft, address: string, unsubscribe: string, nam
           esc(label) +
           '" src="' +
           esc(image) +
-          '" style="display:inline-block;height:auto;max-width:100%;width:' +
+          '" style="display:inline-block;vertical-align:middle;font:16px/1.4 Arial,sans-serif;color:' +
+          b.color +
+          ";height:auto;max-width:100%;width:" +
           b.width +
           "%;border:0;border-radius:" +
           b.radius +

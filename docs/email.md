@@ -6,7 +6,19 @@ Open **Email → New campaign** to pick a template or start blank. **Browse temp
 
 Choose a deal and enter the active offer, optional code, terms, end date and destination. The email editor does not create a Shopify discount or check the price, expiry, stock, delivery time or customer eligibility. The team must check these against the store before sending. Proofread the subject and preview, follow every link, and confirm recipients under **Review**. A new Welcome template starts with the Shopify signups audience. Choosing a different audience changes delivery behavior.
 
-Click a block to edit it, or drag a row into the canvas. **Rows** has color presets and reusable selections. Favorites, saved rows and the fallback local draft stay in this browser. Templates ship with the app. Shared campaigns and uploaded images need Supabase. **Design banner** uses [Konva](https://github.com/konvajs/konva) to make JPG artwork. Download or insert it before closing, as the editable layers are temporary. Preview HTML includes sample data and bundled photos. The unsubscribe link becomes active on a real send.
+Click a block to edit it, or drag a row into the canvas. **Rows** has color presets and reusable selections. Favorites, saved rows and the fallback local draft stay in this browser. Templates ship with the app. Shared campaigns and uploaded images need Supabase. Preview HTML includes sample data and bundled photos. The unsubscribe link becomes active on a real send.
+
+**Browse templates → Funnels** includes wedge, glove and divot tool campaigns. **Try interactive guide** opens the corresponding public page. Each choice in the message links to an answer on the guide. The pages use fixed editorial content and never read drafts. Editing a draft only changes the email. If you change the choices, check the links and the matching answers. The links point to the production Hub at `https://htg-marketing-hub.vercel.app/field-guide/` with the slug `wedges`, `gloves` or `greens`. Deploy the guides before sending.
+
+**Build with AI** opens Luna. Describe the product, reader, confirmed facts and desired action. **Generate email** previews a full replacement and keeps your audience. **Generate section** previews blocks to insert below the current selection. Both use existing HTG photos and approved shop links. Review the preview, apply it or discard it. Undo restores the previous design. **Rewrite copy only** edits the main copy in place.
+
+Click an image and choose **Design banner**. Six [Konva](https://github.com/konvajs/konva) presets open with separate photos, shapes and text. Choose **Layers** to reach an element behind another. Select a photo and use **Swap photo** to retain its frame. Before closing, use **Saved → Save layers** to keep an editable project in this browser. Downloads and images inserted into campaigns are flattened. To refresh the six bundled JPEGs after editing the presets, run `node scripts/email-art.mjs` with Chrome installed.
+
+## Optional Canva connection
+
+**Design banner → Canva** can import a downloaded PNG or JPEG without any integration keys. For the connected library, create a [Canva REST integration](https://www.canva.dev/docs/connect/) with `design:meta:read` and `design:content:read`. Set the HTTPS redirect to your exact Hub origin followed by `/api/email/canva`. Configure server variables `EMAIL_PUBLIC_URL`, `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET` and a separate random `CANVA_SESSION_SECRET` of at least 32 characters. Redeploy after configuration.
+
+Open the Hub directly at that origin. Use **Load Canva designs → Connect Canva**, authorize, then return and refresh. **Edit in Canva** opens Canva in a separate tab. After saving, select the desired page and import it as one image layer. The connection expires within an hour. Disconnect removes this browser’s connection. The Hub retains no refresh token.
 
 The library adapts HTG’s shop opening and divot tool emails, website styling and product photos. Keep the original logo on a dark background. Keep files in `public/email-assets` at stable URLs so delivered emails continue to display.
 
@@ -14,7 +26,7 @@ The library adapts HTG’s shop opening and divot tool emails, website styling a
 
 1. Use the existing invite-only Hub login. In staging apply [0016](../supabase/migrations/0016_email.sql), [0017](../supabase/migrations/0017_email_images.sql) and [0018](../supabase/migrations/0018_email_ses.sql) in order. Set server-only `SUPABASE_SERVICE_ROLE_KEY`. The key bypasses row policies. Do not expose it to the browser. The `htg-email-images` bucket is publicly readable. Only upload material suitable for public links. The authenticated upload route accepts static PNG, JPEG or WebP up to 4 MB, re-encodes the image and limits dimensions to 1200 × 2400.
 2. Set `EMAIL_OPERATOR_IDS` to comma-separated Supabase user UUIDs for trusted senders. Team members can write, review and edit shared drafts. Only operators can import, suppress, test, queue, activate or stop. Keep `EMAIL_LIVE=false`.
-3. Luna uses the Hub's existing server-side AI connection and monthly cap. Only the brief and brand voice go into an email copy request. Keep customer information out of briefs. Drafting is optional. Review claims, links, destination availability and pricing manually.
+3. Luna uses the Hub's existing server-side AI connection and monthly cap. It receives the brief and brand voice. For a section it also receives the subject and nearby block copy or image descriptions. Keep customer information out of briefs and draft copy. Drafting is optional. Review claims, links, destination availability and pricing manually.
 
 ## Verify Amazon SES delivery
 

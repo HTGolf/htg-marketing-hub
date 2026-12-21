@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth";
+import { guides, guidePath } from "@/lib/email/guides";
 import { EMBED_COOKIE, EMBED_MARKER_OPTIONS, authCookieOptions, frameAncestors, isCrossOrigin, isEmbeddedRequest } from "@/lib/embed";
 
 /**
@@ -28,7 +29,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   const isCron = pathname === "/api/cron/agents" || pathname === "/api/cron/instagram" || pathname === "/api/cron/email";
-  const isPublic = isLogin || pathname === "/auth/confirm" || isCron;
+  // Fixed editorial guides only. Drafts and all editor routes remain private.
+  const isGuide = ["GET","HEAD"].includes(request.method) && guides.some(g=>guidePath(g.slug)===pathname);
+  const isPublic = isLogin || pathname === "/auth/confirm" || isCron || isGuide;
   const csp = frameAncestors(process.env.SHOPIFY_STORE_DOMAIN, process.env.FRAME_ANCESTORS_EXTRA);
 
   // Embedded cookies are SameSite=None, so the browser would send them with a POST from any site: API routes
