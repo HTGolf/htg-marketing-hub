@@ -22,7 +22,9 @@ try {
   url.search = "";
   sql = postgres(url.href, {
     max: 1, prepare: false, connect_timeout: 12,
-    ssl: { rejectUnauthorized: true }, onnotice: () => {},
+    // Official prod-ca-2021 certificate distributed with supabase/cli.
+    ssl: { rejectUnauthorized: true, ca: await readFile(new URL("./prod-ca-2021.crt", import.meta.url)) },
+    onnotice: () => {},
   });
   const ddl = await readFile(new URL("../supabase/migrations/0015_studio.sql", import.meta.url), "utf8");
   await sql.begin(async tx => {
