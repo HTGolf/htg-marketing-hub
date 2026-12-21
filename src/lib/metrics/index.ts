@@ -13,13 +13,23 @@ import type { DateRange, MetaMetrics, ShopifyMetrics, SourceResult } from "./typ
 
 export const METRICS_CACHE_SECONDS = 600;
 
+// A partial result should still render the sales report, without making a checkout
+// outage stick for ten minutes. Throw inside the cache and unwrap on this request.
+class PartialShopify extends Error {
+  constructor(readonly result: { data: ShopifyMetrics; fetchedAt: string }) {
+    super("Shopify checkout metrics incomplete");
+  }
+}
+
 const cachedShopify = unstable_cache(
   // `account` only feeds the cache key.
   async (range: DateRange, account: string) => {
     void account;
-    return { data: await fetchShopifyMetrics(range), fetchedAt: new Date().toISOString() };
+    const result = { data: await fetchShopifyMetrics(range), fetchedAt: new Date().toISOString() };
+    if (result.data.abandonedError) throw new PartialShopify(result);
+    return result;
   },
-  ["metrics-shopify-v3"],
+  ["metrics-shopify-v4"],
   { revalidate: METRICS_CACHE_SECONDS, tags: ["metrics"] },
 );
 
@@ -42,7 +52,14 @@ function metaKey(): string {
 }
 
 export function loadShopify(range: DateRange): Promise<SourceResult<ShopifyMetrics>> {
-  return shopifyResult(range, (r) => cachedShopify(r, shopifyKey()));
+  return shopifyResult(range, async (r) => {
+    try {
+      return await cachedShopify(r, shopifyKey());
+    } catch (e) {
+      if (e instanceof PartialShopify) return e.result;
+      throw e;
+    }
+  });
 }
 
 export function loadMeta(range: DateRange): Promise<SourceResult<MetaMetrics>> {

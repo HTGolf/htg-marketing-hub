@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { METRICS_TIME_ZONE, fetchWindows, metricsToday, resolveRange } from "./range";
 import {
   SHOPIFY_API_VERSION,
@@ -21,16 +22,18 @@ import { SourceError } from "./source-error";
 import type { ConnectionStatus, DateRange, ShopifyMetrics, SourceResult } from "./types";
 
 const TIMEOUT_MS = 10_000;
-/** 8 pages of 250 per window: enough for a small store's abandoned checkouts over two years. */
-const MAX_CHECKOUT_PAGES = 8;
+/** Keep the same 2,000 checkout window, in smaller date-sorted pages. */
+const CHECKOUT_PAGE_SIZE = 50;
+const MAX_CHECKOUT_PAGES = 2000 / CHECKOUT_PAGE_SIZE;
 
+class IncompleteResponse extends SourceError {}
 
 async function timedFetch(url: string, init: RequestInit, onError: (kind: "timeout" | "network") => string) {
   try {
     return await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (e) {
     const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-    throw new SourceError(onError(timeout ? "timeout" : "network"));
+    throw new IncompleteResponse(onError(timeout ? "timeout" : "network"));
   }
 }
 
@@ -83,51 +86,105 @@ export async function graphql<T>(
     `${baseUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token },
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-Shopify-Access-Token": token },
       body: JSON.stringify({ query, variables }),
     },
     (k) => shopifyErrorMessage(k),
   );
   if (res.status === 401 && auth.kind === "client") tokenCache.clear();
   if (res.status === 403) throw new ShopifyAccessDenied();
+  if (res.status >= 500) throw new IncompleteResponse(shopifyErrorMessage("http", res.status));
   if (!res.ok) throw new SourceError(shopifyErrorMessage("http", res.status));
-  const body = (await res.json().catch(() => null)) as { data?: T; errors?: { message?: string; extensions?: { code?: string } }[] } | null;
-  if (!body) throw new SourceError(shopifyErrorMessage("http", res.status));
+  const body = (await res.json().catch(() => null)) as {
+    data?: T;
+    errors?: { message?: string; extensions?: { code?: string } }[];
+  } | null;
+  if (!body || typeof body !== "object" || (body.errors != null && !Array.isArray(body.errors))) {
+    throw new IncompleteResponse("Shopify returned an unreadable response. Please retry.");
+  }
   if (body.errors?.length) {
-    const denied = body.errors.some((e) => e.extensions?.code === "ACCESS_DENIED" || /access denied/i.test(e.message ?? ""));
+    const denied = body.errors.some(
+      (e) => e?.extensions?.code === "ACCESS_DENIED" || /access denied/i.test(e?.message ?? ""),
+    );
     if (!body.data || denied) {
-      console.error(`[metrics] shopify graphql errors: ${body.errors.map((e) => e.extensions?.code ?? "unknown").join(",")}`);
+      console.error(
+        `[metrics] shopify graphql errors: ${body.errors.map((e) => e?.extensions?.code ?? "unknown").join(",")}`,
+      );
       throw denied ? new ShopifyAccessDenied() : new SourceError(shopifyErrorMessage("graphql"));
     }
   }
+  if (!body.data) throw new IncompleteResponse("Shopify returned no data. Please retry.");
   return body.data as T;
 }
 
 const REPORTS = /* GraphQL */ `
   query HubReports($sales: String!, $sessions: String!) {
-    shop { currencyCode }
-    sales: shopifyqlQuery(query: $sales) { tableData { columns { name dataType } rows } parseErrors }
-    sessions: shopifyqlQuery(query: $sessions) { tableData { columns { name dataType } rows } parseErrors }
+    shop {
+      currencyCode
+    }
+    sales: shopifyqlQuery(query: $sales) {
+      tableData {
+        columns {
+          name
+          dataType
+        }
+        rows
+      }
+      parseErrors
+    }
+    sessions: shopifyqlQuery(query: $sessions) {
+      tableData {
+        columns {
+          name
+          dataType
+        }
+        rows
+      }
+      parseErrors
+    }
   }
 `;
 
 const CHECKOUTS = /* GraphQL */ `
-  query HubAbandoned($query: String!, $after: String) {
-    abandonedCheckouts(first: 250, query: $query, after: $after) {
-      nodes { createdAt completedAt totalPriceSet { shopMoney { amount currencyCode } } }
-      pageInfo { hasNextPage endCursor }
+  query HubAbandoned($query: String!, $after: String, $first: Int!) {
+    abandonedCheckouts(first: $first, sortKey: CREATED_AT, query: $query, after: $after) {
+      nodes {
+        createdAt
+        completedAt
+        totalPriceSet {
+          shopMoney {
+            amount
+            currencyCode
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
     }
   }
 `;
 
 const SCOPES = /* GraphQL */ `
-  query HubScopes { currentAppInstallation { accessScopes { handle } } }
+  query HubScopes {
+    currentAppInstallation {
+      accessScopes {
+        handle
+      }
+    }
+  }
 `;
 
 /** The app's granted scope handles, or null when they can't be read (never fails the caller). */
 export async function grantedScopes(baseUrl: string, auth: ShopifyAuth): Promise<string[] | null> {
   try {
-    const data = await graphql<{ currentAppInstallation?: { accessScopes?: { handle?: string }[] } | null }>(baseUrl, auth, SCOPES, {});
+    const data = await graphql<{ currentAppInstallation?: { accessScopes?: { handle?: string }[] } | null }>(
+      baseUrl,
+      auth,
+      SCOPES,
+      {},
+    );
     const list = data.currentAppInstallation?.accessScopes;
     return Array.isArray(list) ? list.map((s) => String(s.handle ?? "")).filter(Boolean) : null;
   } catch {
@@ -149,7 +206,12 @@ class ShopifyPermissionError extends SourceError {
 }
 
 /** Runs `fn`; a refusal becomes the specific "what to do" message for that capability. */
-async function withPermission<T>(baseUrl: string, auth: ShopifyAuth, cap: ShopifyCapability, fn: () => Promise<T>): Promise<T> {
+async function withPermission<T>(
+  baseUrl: string,
+  auth: ShopifyAuth,
+  cap: ShopifyCapability,
+  fn: () => Promise<T>,
+): Promise<T> {
   try {
     return await fn();
   } catch (e) {
@@ -159,7 +221,6 @@ async function withPermission<T>(baseUrl: string, auth: ShopifyAuth, cap: Shopif
     throw new ShopifyPermissionError(cap, granted, auth.kind);
   }
 }
-
 
 interface ReportResult {
   tableData: ShopifyqlTable | null;
@@ -177,10 +238,15 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   const reads = await withPermission(baseUrl, auth, "reports", () =>
     Promise.all(
       windows.map((w) =>
-        graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(baseUrl, auth, REPORTS, {
-          sales: salesQuery(w),
-          sessions: sessionsQuery(w),
-        }),
+        graphql<{ shop?: { currencyCode?: string }; sales?: ReportResult; sessions?: ReportResult }>(
+          baseUrl,
+          auth,
+          REPORTS,
+          {
+            sales: salesQuery(w),
+            sessions: sessionsQuery(w),
+          },
+        ),
       ),
     ),
   );
@@ -196,7 +262,9 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   let capped = false;
   let abandonedError: ShopifyMetrics["abandonedError"] = null;
   try {
-    const parts = await withPermission(baseUrl, auth, "checkouts", () => Promise.all(windows.map((w) => readCheckouts(baseUrl, auth, w))));
+    const parts = await withPermission(baseUrl, auth, "checkouts", () =>
+      Promise.all(windows.map((w) => readCheckouts(baseUrl, auth, w))),
+    );
     checkouts = parts.flatMap((p) => p.checkouts);
     capped = parts.some((p) => p.capped);
   } catch (e) {
@@ -224,16 +292,58 @@ export async function fetchShopifyMetrics(range: DateRange): Promise<ShopifyMetr
   };
 }
 
+const checkoutPage = z.object({
+  nodes: z.array(
+    z.object({
+      createdAt: z.iso.datetime({ offset: true }),
+      completedAt: z.iso.datetime({ offset: true }).nullable(),
+      totalPriceSet: z.object({
+        shopMoney: z.object({
+          amount: z
+            .string()
+            .trim()
+            .min(1)
+            .refine((v) => Number.isFinite(Number(v))),
+          currencyCode: z.string().optional(),
+        }),
+      }),
+    }),
+  ),
+  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+});
+
+// Only retry these read-only pages. Never replay Shopify mutations from the shared GraphQL client.
+async function readPage(
+  baseUrl: string,
+  auth: ShopifyAuth,
+  query: string,
+  after: string | null,
+  retry = false,
+): Promise<z.infer<typeof checkoutPage>> {
+  try {
+    const data = await graphql<{ abandonedCheckouts?: unknown }>(baseUrl, auth, CHECKOUTS, {
+      query,
+      after,
+      first: retry ? CHECKOUT_PAGE_SIZE / 2 : CHECKOUT_PAGE_SIZE,
+    });
+    const parsed = checkoutPage.safeParse(data.abandonedCheckouts);
+    if (parsed.success) {
+      const { hasNextPage, endCursor } = parsed.data.pageInfo;
+      if (!hasNextPage || (endCursor && endCursor !== after)) return parsed.data;
+    }
+  } catch (e) {
+    if (!(e instanceof IncompleteResponse)) throw e;
+  }
+  if (retry) throw new SourceError("Shopify didn’t return a complete checkout list. Refresh to try again.");
+  return readPage(baseUrl, auth, query, after, true);
+}
+
 async function readCheckouts(baseUrl: string, auth: ShopifyAuth, window: DateWindow) {
   const checkouts: CheckoutNode[] = [];
   let after: string | null = null;
   let capped = false;
   for (let page = 0; page < MAX_CHECKOUT_PAGES; page++) {
-    const data: {
-      abandonedCheckouts?: { nodes: CheckoutNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
-    } = await graphql(baseUrl, auth, CHECKOUTS, { query: abandonedSearch(window), after });
-    const conn = data.abandonedCheckouts;
-    if (!conn) break;
+    const conn = await readPage(baseUrl, auth, abandonedSearch(window), after);
     checkouts.push(...conn.nodes);
     if (!conn.pageInfo.hasNextPage) break;
     after = conn.pageInfo.endCursor;
@@ -252,18 +362,32 @@ export async function shopifyResult(
     const { data, fetchedAt } = await load(range);
     return { status: "ok", data, fetchedAt };
   } catch (e) {
-    return { status: "error", message: e instanceof SourceError ? e.message : "Shopify numbers are unavailable right now." };
+    return {
+      status: "error",
+      message: e instanceof SourceError ? e.message : "Shopify numbers are unavailable right now.",
+    };
   }
 }
 
 const PROBE_REPORTS = /* GraphQL */ `
   query HubProbeReports($sales: String!) {
-    sales: shopifyqlQuery(query: $sales) { tableData { columns { name } } parseErrors }
+    sales: shopifyqlQuery(query: $sales) {
+      tableData {
+        columns {
+          name
+        }
+      }
+      parseErrors
+    }
   }
 `;
 const PROBE_CHECKOUTS = /* GraphQL */ `
   query HubProbeCheckouts($query: String!) {
-    abandonedCheckouts(first: 1, query: $query) { nodes { createdAt } }
+    abandonedCheckouts(first: 1, sortKey: CREATED_AT, query: $query) {
+      nodes {
+        createdAt
+      }
+    }
   }
 `;
 
@@ -296,10 +420,14 @@ async function runShopifyCheck(baseUrl: string, auth: ShopifyAuth, domain: strin
   const today = resolveRange("today", metricsToday());
   const probes = await Promise.allSettled([
     withPermission(baseUrl, auth, "reports", async () => {
-      const r = await graphql<{ sales?: ReportResult }>(baseUrl, auth, PROBE_REPORTS, { sales: salesQuery({ since: today.start, until: today.end }) });
+      const r = await graphql<{ sales?: ReportResult }>(baseUrl, auth, PROBE_REPORTS, {
+        sales: salesQuery({ since: today.start, until: today.end }),
+      });
       if (!r.sales?.tableData || r.sales.parseErrors?.length) throw new SourceError(shopifyErrorMessage("graphql"));
     }),
-    withPermission(baseUrl, auth, "checkouts", () => graphql(baseUrl, auth, PROBE_CHECKOUTS, { query: abandonedSearch({ since: today.start, until: today.end }) })),
+    withPermission(baseUrl, auth, "checkouts", () =>
+      graphql(baseUrl, auth, PROBE_CHECKOUTS, { query: abandonedSearch({ since: today.start, until: today.end }) }),
+    ),
   ]);
   const failures = probes.flatMap((p) => (p.status === "rejected" ? [p.reason] : []));
   if (!failures.length) return { ...base, status: "connected", detail: name };
