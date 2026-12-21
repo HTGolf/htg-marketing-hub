@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "preview:email": "node e2e/preview-email.mjs",
-    "build": "vitest run src/lib/metrics/checkout-release.test.ts && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
