@@ -198,6 +198,42 @@ test("designer: lay out a slide with a photo, words, brand font and colour, and 
   assert.equal((await state()).instagram_posts.find((p) => p.id === id).format, "carousel");
 });
 
+test("designer: website fonts, exact size, theme, rotation and effects", async () => {
+  // Still on the saved hero slide. Select the headline: it is in the website's display font.
+  // Scroll to the top so the sticky header and the "saved" toast don't cover the headline.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const stage = await page.getByTestId("design-stage").boundingBox();
+  await page.mouse.click(stage.x + stage.width * 0.2, stage.y + stage.height * 0.25);
+  await page.waitForFunction(() => document.querySelector("[data-testid=text-input]")?.value === "Spin you can trust.");
+  assert.equal(await page.getByTestId("text-font").inputValue(), "display");
+  await page.getByTestId("text-size-px").fill("120");
+  await page.getByTestId("text-size-px").press("Enter");
+  await page.getByTestId("text-colors-hex").fill("#FFB800");
+  await page.locator("summary", { hasText: "Shadow" }).click();
+  await page.getByTestId("text-shadow").check();
+  await page.getByTestId("layer-rotation").fill("-4");
+  await page.getByTestId("layer-x").fill("90");
+  await page.getByTestId("layer-x").press("Enter");
+  await page.waitForTimeout(300);
+  await shot("text-controls", { fullPage: false });
+  // The slide's own panel: a theme recolours everything at once.
+  await page.getByTestId("layer-deselect").click();
+  await page.getByTestId("theme-paper").click();
+  await page.getByTestId("design-save").click();
+  await page.waitForFunction(() => !document.querySelector("[data-testid=design-unsaved]"));
+  const m = (await state()).instagram_post_media.filter((x) => x.post_id === id).sort((a, b) => a.position - b.position)[2];
+  assert.equal(m.design.background, "#F4F2EE");
+  const head = m.design.layers.find((l) => l.type === "text" && l.role === "headline");
+  assert.equal(head.font, "display");
+  assert.equal(Math.round(head.size * 1080), 120);
+  assert.equal(head.rotation, -4);
+  assert.equal(Math.round(head.box.x * 1080), 90);
+  assert.ok(head.shadow);
+  assert.equal(head.color, "#0A0A0A", "the theme recoloured the headline");
+  await page.waitForTimeout(300);
+  await shot("themed", { fullPage: false });
+});
+
 test("designer: change the layout, save as a template, and start another post from it", async () => {
   await page.getByTestId("design-tab-layouts").click();
   await page.getByTestId("layout-split").click();
@@ -241,6 +277,26 @@ test("designer: AI photo in the same look goes into the frame and the item's ref
   await shot("ai-photo", { fullPage: false });
 });
 
+test("designer: design it with AI gives three on-brand options to pick from", async () => {
+  await page.getByTestId("design-tab-ai").click();
+  await page.getByTestId("ai-brief").fill("Pre-orders open now for the wedges");
+  await page.getByTestId("ai-photos").selectOption("1");
+  await page.getByTestId("ai-design").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=ai-option]").length === 3, null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  await shot("ai-design", { fullPage: false });
+  await page.getByTestId("ai-option").first().click();
+  await page.getByTestId("design-save").click();
+  await page.waitForFunction(() => !document.querySelector("[data-testid=design-unsaved]"));
+  const m = (await state()).instagram_post_media.find((x) => x.id === new URL(page.url()).searchParams.get("media"));
+  assert.equal(m.design.layout, "ai");
+  const head = m.design.layers.find((l) => l.type === "text" && l.role === "headline");
+  assert.equal(head.text, "Pre-orders open now for");
+  assert.deepEqual([head.font, head.uppercase], ["display", true]);
+  const usage = (await state()).ai_usage.filter((u) => u.agent === "slide_designer");
+  assert.equal(usage.length, 1);
+});
+
 test("designer: same look, more slides makes one slide per picked photo", async () => {
   await page.getByTestId("design-tab-layouts").click();
   await page.getByTestId("layout-hero").click();
@@ -268,6 +324,31 @@ test("designer: same look, more slides makes one slide per picked photo", async 
   await Promise.all([page.waitForURL(/\/design\?media=/), page.getByTestId("ig-media-design").first().click()]);
   await page.getByTestId("design-saved").waitFor();
   assert.match(await page.locator("h1").innerText(), /Edit slide 3/);
+});
+
+test("designer: a flat slide is rebuilt as editable text in the brand fonts and replaces the original", async () => {
+  await page.goto(`${BASE}/instagram/${id}`);
+  await page.getByTestId("composer").waitFor();
+  const flat = (await state()).instagram_post_media.filter((m) => m.post_id === id && !m.design).sort((a, b) => a.position - b.position)[0];
+  const count = (await state()).instagram_post_media.filter((m) => m.post_id === id).length;
+  await Promise.all([page.waitForURL(/\/design\?rebuild=/), page.getByTestId("ig-media-rebuild").first().click()]);
+  await page.getByTestId("design-rebuild").waitFor();
+  assert.match(await page.locator("h1").innerText(), /Rebuild slide 1/);
+  // It reads the slide straight away.
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=ai-option]").length === 3, null, { timeout: 60000 });
+  await page.getByTestId("ai-option").first().click();
+  await page.waitForTimeout(500);
+  await shot("rebuild", { fullPage: false });
+  assert.match(await page.getByTestId("design-save").innerText(), /Replace the original slide/);
+  await page.getByTestId("design-save").click();
+  await waitSaved();
+  const s = await state();
+  assert.equal(s.instagram_post_media.filter((m) => m.post_id === id).length, count, "replaced, not added");
+  const m = s.instagram_post_media.find((x) => x.id === flat.id);
+  assert.ok(m.design, "the slide now has layers");
+  const head = m.design.layers.find((l) => l.type === "text" && l.role === "headline");
+  assert.equal(head.text, "Rebuilt in our fonts");
+  assert.equal(head.font, "display");
 });
 
 test("designer: before migration 0012 the posts still work and the designer says what to run", async () => {

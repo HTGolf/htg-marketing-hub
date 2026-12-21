@@ -2,6 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element -- signed storage links */
 
+import "@fontsource-variable/space-grotesk/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght-italic.css";
+import "@fontsource-variable/inter/wght-italic.css";
 import "@fontsource-variable/fraunces/wght.css";
 import "@fontsource-variable/fraunces/wght-italic.css";
 import "@fontsource-variable/oswald/wght.css";
@@ -17,7 +21,16 @@ import {
   DESIGN_FONTS,
   FONT_KEYS,
   LAYOUTS,
+  NO_ADJUST,
+  THEMES,
+  WEBSITE_BODY,
+  WEBSITE_HEADLINE,
+  WEBSITE_LABEL,
   applyLayout,
+  applyTheme,
+  applyWebsiteType,
+  clampWeight,
+  contrastText,
   designPaths,
   effectivePixels,
   generatorAspect,
@@ -39,11 +52,12 @@ import {
   type ShapeLayer,
   type TextLayer,
 } from "@/lib/instagram/design";
+import type { AiDesignOption } from "@/lib/instagram/ai-design";
 import type { TemplateView } from "@/lib/instagram/design-store";
 import { MAX_CAROUSEL, OUTPUT_SIZE, RATIO_LABEL } from "@/lib/instagram/rules";
 import { INSTAGRAM_BUCKET, type CropRatio, type PostStatus } from "@/lib/instagram/types";
 import { createClient } from "@/lib/supabase/client";
-import { loadDesignFonts, loadImage, renderDesign, renderJpeg, type Bounds } from "./render";
+import { hitsBox, loadDesignFonts, loadImage, renderDesign, renderJpeg, type Bounds } from "./render";
 
 /** A photo the team can put in a frame: one of this post's photos, or a marketing item's reference photo. */
 export interface DesignPhoto {
@@ -65,13 +79,16 @@ interface Props {
   items: { id: string; title: string }[];
   imagesConfigured: boolean;
   setupMissing: boolean;
+  /** A flat slide to rebuild in the brand fonts (its id is also `mediaId`, so saving replaces it). */
+  rebuild?: { mediaId: string; url: string; number: number } | null;
 }
 
-type Tab = "layouts" | "templates" | "photos" | "text" | "brand";
+type Tab = "layouts" | "ai" | "templates" | "photos" | "text" | "brand";
 type Drag = { mode: "move" | "resize" | "pan"; id: string; x: number; y: number; start: Layer; W: number; H: number };
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "layouts", label: "Layouts" },
+  { key: "ai", label: "AI design" },
   { key: "templates", label: "Templates" },
   { key: "photos", label: "Photos" },
   { key: "text", label: "Text" },
@@ -87,6 +104,30 @@ const postJson = (url: string, body: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const SHAPE_NAMES: Record<ShapeLayer["kind"], string> = { rect: "Block", ellipse: "Circle or oval", "fade-up": "Fade from the bottom", "fade-down": "Fade from the top", line: "Line" };
+const ROLE_NAMES: Record<TextLayer["role"], string> = { headline: "headline", sub: "subheading", tag: "tag", body: "body text", footer: "footer" };
+const WEIGHT_NAMES: Record<number, string> = { 100: "Thin", 200: "Extra light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold", 900: "Black" };
+const weightName = (v: number) => `${WEIGHT_NAMES[v] ?? ""} ${v}`.trim();
+const pctFmt = (v: number) => `${Math.round(v * 100)}%`;
+type AlignKey = "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom";
+const ALIGN_ACTIONS: { key: AlignKey; label: string; title: string }[] = [
+  { key: "left", label: "Left", title: "Line up with the left margin" },
+  { key: "hcenter", label: "Centre", title: "Centre across the slide" },
+  { key: "right", label: "Right", title: "Line up with the right margin" },
+  { key: "top", label: "Top", title: "Line up with the top margin" },
+  { key: "vcenter", label: "Middle", title: "Centre down the slide" },
+  { key: "bottom", label: "Bottom", title: "Line up with the bottom margin" },
+];
+/** The website's margin, as a fraction of the slide width (about 70 px at 1080). */
+const MARGIN = 0.065;
+
+/** The website type for a text layer's role: display headlines, mono tags and footers, Inter for the rest. */
+function websiteStyleFor(l: TextLayer): Partial<TextLayer> {
+  if (l.role === "headline") return { ...WEBSITE_HEADLINE };
+  if (l.role === "tag" || l.role === "footer") return { ...WEBSITE_LABEL, ...(l.pill ? { pill: { ...l.pill, radius: 0.15 } } : {}) };
+  return { ...WEBSITE_BODY };
+}
 
 /** A design thumbnail drawn with the same renderer as the slide. */
 function DesignThumb({ design, ratio, lookup, version, testId }: { design: Design; ratio: CropRatio; lookup: (p: string) => HTMLImageElement | null; version: number; testId?: string }) {
@@ -138,8 +179,96 @@ function Swatches({ value, onChange, label, testId }: { value: string; onChange:
           <span className="sr-only">Any colour</span>
           <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute -inset-2 h-12 w-12 cursor-pointer" />
         </label>
+        <HexInput value={value} onChange={onChange} label={`${label} hex`} testId={testId ? `${testId}-hex` : undefined} />
       </div>
     </div>
+  );
+}
+
+/** A hex colour typed by hand (#BC133E). Applies once it is a full colour. */
+function HexInput({ value, onChange, label, testId }: { value: string; onChange: (hex: string) => void; label: string; testId?: string }) {
+  const [text, setText] = useState(value.toUpperCase());
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) {
+    setPrev(value);
+    setText(value.toUpperCase());
+  }
+  return (
+    <input
+      className="field h-7 w-[5.5rem] px-1.5 font-mono text-[0.75rem] uppercase"
+      value={text}
+      maxLength={7}
+      aria-label={label}
+      spellCheck={false}
+      onChange={(e) => {
+        const v = e.target.value.trim();
+        const t = v.startsWith("#") ? v : `#${v}`;
+        setText(t.toUpperCase());
+        if (/^#[0-9a-fA-F]{6}$/.test(t)) onChange(t.toUpperCase());
+      }}
+      onBlur={() => setText(value.toUpperCase())}
+      data-testid={testId}
+    />
+  );
+}
+
+/** A number typed by hand, with a unit. Commits on Enter or when the field loses focus. */
+function NumberInput({ label, value, onChange, unit, min, max, step = 1, testId }: { label: string; value: number; onChange: (v: number) => void; unit?: string; min?: number; max?: number; step?: number; testId?: string }) {
+  const [text, setText] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) {
+    setPrev(value);
+    setText(String(value));
+  }
+  const apply = () => {
+    const n = Number(text);
+    if (!Number.isFinite(n) || text.trim() === "") return setText(String(value));
+    const c = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+    if (c !== value) onChange(c);
+    setText(String(c));
+  };
+  return (
+    <label className="block min-w-0">
+      <span className="label">{label}</span>
+      <span className="relative block">
+        <input
+          className="field pr-8 tabular-nums"
+          inputMode="decimal"
+          type="number"
+          step={step}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={apply}
+          onKeyDown={(e) => e.key === "Enter" && apply()}
+          data-testid={testId}
+        />
+        {unit ? <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[0.75rem] text-muted">{unit}</span> : null}
+      </span>
+    </label>
+  );
+}
+
+/** A collapsible group of controls in the right-hand panel. */
+function Section({ title, children, open = false, testId }: { title: string; children: React.ReactNode; open?: boolean; testId?: string }) {
+  return (
+    <details className="group border-t border-line pt-3" open={open} data-testid={testId}>
+      <summary className="mb-2 cursor-pointer list-none text-[0.8125rem] font-semibold text-fg select-none">
+        <span className="mr-1 inline-block transition-transform group-open:rotate-90" aria-hidden>
+          ›
+        </span>
+        {title}
+      </summary>
+      <div className="space-y-3">{children}</div>
+    </details>
+  );
+}
+
+function Toggle({ label, checked, onChange, testId }: { label: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
+  return (
+    <label className="flex items-center gap-2 text-[0.8125rem]">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
+      {label}
+    </label>
   );
 }
 
@@ -155,7 +284,7 @@ function Slider({ label, value, min, max, step, onChange, format, testId }: { la
   );
 }
 
-export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: initialUrls, templates: initialTemplates, postPhotos, refs, items, imagesConfigured, setupMissing }: Props) {
+export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: initialUrls, templates: initialTemplates, postPhotos, refs, items, imagesConfigured, setupMissing, rebuild = null }: Props) {
   const router = useRouter();
   const toast = useToast();
   const out = OUTPUT_SIZE[post.ratio];
@@ -163,7 +292,7 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
   const readOnly = post.status === "publishing" || post.status === "published";
 
   // ---------------------------------------------------------------- document and history
-  const [history, setHistory] = useState<{ stack: Design[]; index: number }>(() => ({ stack: [initial ?? layoutByKey("hero")!.build()], index: 0 }));
+  const [history, setHistory] = useState<{ stack: Design[]; index: number }>(() => ({ stack: [initial ?? layoutByKey(rebuild ? "card" : "hero")!.build()], index: 0 }));
   const design = history.stack[history.index];
   const [draft, setDraft] = useState<Design | null>(null);
   const shown = draft ?? design;
@@ -276,7 +405,7 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
     for (let i = shown.layers.length - 1; i >= 0; i--) {
       const l = shown.layers[i];
       const b = bounds.get(l.id);
-      if (b && fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + Math.max(b.h, 0.02)) return l;
+      if (b && hitsBox(b, l.rotation ?? 0, fx, fy, dispW, dispH)) return l;
     }
     return null;
   }
@@ -386,10 +515,30 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
     commit({ ...design, layers });
   }
 
+  function alignToSlide(l: Layer, key: AlignKey) {
+    const b = bounds.get(l.id) ?? l.box;
+    const my = MARGIN * aspect;
+    const box = { ...l.box };
+    // Text may be drawn narrower than its box (a tag), so line up what is drawn.
+    const offX = b.x - l.box.x;
+    if (key === "left") box.x = MARGIN - offX;
+    else if (key === "right") box.x = 1 - MARGIN - b.w - offX;
+    else if (key === "hcenter") box.x = (1 - b.w) / 2 - offX;
+    else if (key === "top") box.y = my;
+    else if (key === "bottom") box.y = 1 - my - b.h;
+    else box.y = (1 - b.h) / 2;
+    updateLayer(l.id, { box });
+  }
+
+  /** The theme matching the background, for new text and tags. */
+  const theme =
+    THEMES.find((t) => t.background === design.background.toUpperCase()) ??
+    (contrastText(design.background) === "#FFFFFF" ? THEMES[0] : THEMES[1]);
+
   // ---------------------------------------------------------------- photos
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(initial ? "photos" : "layouts");
+  const [tab, setTab] = useState<Tab>(rebuild ? "ai" : initial ? "photos" : "layouts");
   const upload = useRef<HTMLInputElement>(null);
 
   /** Copies a photo into this post's design assets and returns it ready to draw. */
@@ -487,6 +636,52 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
       setBusy(null);
       setGenNote(null);
     }
+  }
+
+  // ---------------------------------------------------------------- AI design
+  const [aiBrief, setAiBrief] = useState(() => (rebuild ? "" : (initial?.layers.find((l): l is TextLayer => l.type === "text" && l.role === "headline")?.text ?? "")));
+  const [aiPhotos, setAiPhotos] = useState(() => Math.min(4, imageLayers(design).length || (rebuild ? 0 : 1)));
+  const [aiOptions, setAiOptions] = useState<AiDesignOption[]>([]);
+  const [aiPicked, setAiPicked] = useState<number | null>(null);
+
+  async function designWithAi(rebuildIt = false) {
+    setBusy("ai");
+    setError(null);
+    setAiPicked(null);
+    try {
+      const res = await postJson(`/api/instagram/posts/${post.id}/design/ai`, {
+        brief: aiBrief.trim(),
+        photos: aiPhotos,
+        rebuildMediaId: rebuildIt && rebuild ? rebuild.mediaId : null,
+        currentText: design.layers.filter((l): l is TextLayer => l.type === "text").map((l) => l.text).slice(0, 12),
+      });
+      const b = await readJson(res);
+      if (!res?.ok) return setError(String(b.error ?? "The AI couldn't design the slide."));
+      setAiOptions((b.options as AiDesignOption[]) ?? []);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Rebuilding a flat slide: start reading it straight away.
+  const rebuildStarted = useRef(false);
+  useEffect(() => {
+    if (!rebuild || rebuildStarted.current || readOnly) return;
+    rebuildStarted.current = true;
+    void designWithAi(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
+
+  /** An AI option with this slide's photos in its frames, as it would look if picked. */
+  const aiPreviews = useMemo(() => aiOptions.map((o) => applyLayout(design, o.design, { text: false })), [aiOptions, design]);
+
+  function pickAiOption(i: number) {
+    const next = { ...aiPreviews[i], photoStyle: design.photoStyle };
+    commit(next);
+    setSelectedId(null);
+    setAiPicked(i);
+    const prompt = aiOptions[i]?.photoPrompt;
+    if (prompt && imageLayers(next).some((l) => !l.src)) setSubject(prompt);
   }
 
   // ---------------------------------------------------------------- saving
@@ -724,6 +919,89 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
             </div>
           ) : null}
 
+          {tab === "ai" ? (
+            <div className="space-y-4" data-testid="design-ai-panel">
+              {rebuild ? (
+                <div className="well space-y-2 p-3" data-testid="design-rebuild">
+                  <p className="text-[0.8125rem] font-semibold">Rebuilding slide {rebuild.number}</p>
+                  <img src={rebuild.url} alt={`Slide ${rebuild.number} as it is now`} className="w-full rounded-sm border border-line" />
+                  <p className="hint">
+                    The AI reads its words and layout and sets them in the website fonts as text you can edit. Its photo becomes an empty frame: pick a clean photo, or make one with the suggested description. Saving replaces the original slide.
+                  </p>
+                  <button type="button" className="btn-secondary btn-sm w-full" disabled={disabled} onClick={() => designWithAi(true)} data-testid="ai-rebuild">
+                    <SparkIcon size={15} />
+                    {busy === "ai" ? "Reading the slide…" : "Read it again"}
+                  </button>
+                </div>
+              ) : null}
+              <div className="space-y-2">
+                <label className="block">
+                  <span className="label">{rebuild ? "Anything to change? (optional)" : "What is this slide about?"}</span>
+                  <textarea
+                    className="field min-h-20"
+                    value={aiBrief}
+                    onChange={(e) => setAiBrief(e.target.value)}
+                    maxLength={800}
+                    placeholder={rebuild ? "Make the headline shorter" : "Pre-orders open for the high-toe wedges, ships in January"}
+                    data-testid="ai-brief"
+                  />
+                </label>
+                {!rebuild ? (
+                  <label className="block">
+                    <span className="label">Photos on the slide</span>
+                    <select className="field" value={aiPhotos} onChange={(e) => setAiPhotos(Number(e.target.value))} data-testid="ai-photos">
+                      <option value={0}>None, just text</option>
+                      <option value={1}>One photo</option>
+                      <option value={2}>Two photos</option>
+                      <option value={4}>Four photos</option>
+                    </select>
+                  </label>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-primary btn-sm w-full"
+                  disabled={disabled || (!rebuild && aiBrief.trim().length < 3)}
+                  onClick={() => designWithAi(Boolean(rebuild))}
+                  data-testid="ai-design"
+                >
+                  <SparkIcon size={15} />
+                  {busy === "ai" ? "Designing 3 options…" : aiOptions.length ? "Design 3 more" : "Design 3 options"}
+                </button>
+                <p className="hint">Uses the website fonts and colours and the brand vision. Counts towards the monthly AI budget. Nothing changes until you pick one, and you can undo.</p>
+              </div>
+              {aiOptions.length ? (
+                <ul className="grid grid-cols-2 gap-3" data-testid="ai-options">
+                  {aiOptions.map((o, i) => (
+                    <li key={`${o.name}-${i}`} className={i === 2 && aiOptions.length === 3 ? "col-span-2 mx-auto w-1/2" : ""}>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => pickAiOption(i)}
+                        className={`block w-full rounded-sm border p-1.5 text-left ${aiPicked === i ? "border-brand-hi ring-1 ring-brand-hi" : "border-line hover:border-line-bright"}`}
+                        title={o.why}
+                        data-testid="ai-option"
+                      >
+                        <DesignThumb design={aiPreviews[i]} ratio={post.ratio} lookup={lookup} version={imgVersion} />
+                        <span className="mt-1.5 block truncate text-[0.75rem] font-semibold text-fg">{o.name}</span>
+                        {o.why ? <span className="block text-[0.6875rem] leading-snug text-muted">{o.why}</span> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {aiPicked !== null && aiOptions[aiPicked]?.photoPrompt && imageLayers(design).some((l) => !l.src) ? (
+                <div className="well space-y-2 p-3" data-testid="ai-photo-next">
+                  <p className="text-[0.8125rem]">This design has an empty photo frame. Suggested photo:</p>
+                  <p className="text-[0.8125rem] text-fg-2 italic">{aiOptions[aiPicked].photoPrompt}</p>
+                  <button type="button" className="btn-secondary btn-sm w-full" onClick={() => setTab("photos")} data-testid="ai-photo-go">
+                    <ImageIcon size={15} />
+                    Pick or generate the photo
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {tab === "templates" ? (
             <div>
               <p className="hint -mt-1 mb-3">Looks the team saved. Start from one to keep every post on brand; your photos fill its empty frames.</p>
@@ -838,12 +1116,14 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
               <p className="hint -mt-1 mb-2">Add text, then type in the panel on the right.</p>
               {(
                 [
-                  ["Headline", () => textLayer({ text: "Add a headline", role: "headline", font: "serif", weight: 600, size: 0.085, lineHeight: 1.04, box: { x: 0.08, y: 0.4, w: 0.84 } })],
-                  ["Subheading", () => textLayer({ text: "Add a subheading", role: "sub", font: "sans", weight: 500, size: 0.04, lineHeight: 1.3, box: { x: 0.08, y: 0.55, w: 0.84 } })],
-                  ["Body text", () => textLayer({ text: "Add a line of text", role: "body", font: "sans", weight: 400, size: 0.032, lineHeight: 1.4, box: { x: 0.08, y: 0.65, w: 0.84 } })],
-                  ["Tag", () => textLayer({ text: "New", role: "tag", font: "sans", weight: 600, size: 0.026, color: "#F4EFE3", pill: { color: "#E6D9B8", outline: true }, box: { x: 0.08, y: 0.08, w: 0.5 } })],
-                  ["Big condensed", () => textLayer({ text: "FIND YOUR FIT", role: "headline", font: "condensed", weight: 700, size: 0.12, uppercase: true, lineHeight: 0.95, box: { x: 0.08, y: 0.3, w: 0.84 } })],
-                  ["Brand footer", () => textLayer({ text: "HARRY TAYLOR GOLF", role: "footer", font: "sans", weight: 700, size: 0.022, uppercase: true, tracking: 0.18, box: { x: 0.08, y: 0.92, w: 0.84 } })],
+                  ["Headline", () => textLayer({ text: "Add a headline", role: "headline", ...WEBSITE_HEADLINE, size: 0.09, color: theme.heading, box: { x: 0.08, y: 0.4, w: 0.84 } })],
+                  ["Subheading", () => textLayer({ text: "Add a subheading", role: "sub", ...WEBSITE_BODY, weight: 500, size: 0.04, color: theme.text, box: { x: 0.08, y: 0.58, w: 0.84 } })],
+                  ["Body text", () => textLayer({ text: "Add a line of text", role: "body", ...WEBSITE_BODY, size: 0.032, color: theme.text, box: { x: 0.08, y: 0.66, w: 0.84 } })],
+                  ["Tag", () => textLayer({ text: "New", role: "tag", ...WEBSITE_LABEL, size: 0.022, color: "#FFFFFF", pill: { color: "#BC133E", outline: false, radius: 0.15, pad: 1 }, box: { x: 0.08, y: 0.08, w: 0.5 } })],
+                  ["Small label", () => textLayer({ text: "Designed by Harry Taylor", role: "body", ...WEBSITE_LABEL, size: 0.022, color: theme.accent, box: { x: 0.08, y: 0.08, w: 0.84 } })],
+                  ["Big condensed", () => textLayer({ text: "FIND YOUR FIT", role: "headline", font: "condensed", weight: 700, size: 0.12, uppercase: true, lineHeight: 0.95, color: theme.heading, box: { x: 0.08, y: 0.3, w: 0.84 } })],
+                  ["Serif headline", () => textLayer({ text: "Find your fit.", role: "headline", font: "serif", weight: 600, size: 0.085, lineHeight: 1.04, tracking: -0.01, color: theme.heading, box: { x: 0.08, y: 0.3, w: 0.84 } })],
+                  ["Brand footer", () => textLayer({ text: "HARRY TAYLOR GOLF", role: "footer", ...WEBSITE_LABEL, weight: 600, size: 0.02, tracking: 0.18, color: theme.heading, box: { x: 0.08, y: 0.92, w: 0.84 } })],
                 ] as [string, () => TextLayer][]
               ).map(([label, make]) => (
                 <button key={label} type="button" className="btn-secondary btn-sm w-full justify-start" disabled={disabled} onClick={() => addLayer(make())} data-testid={`add-text-${label.toLowerCase().replace(/\s+/g, "-")}`}>
@@ -861,12 +1141,14 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                 <span className="label">Add a shape</span>
                 {(
                   [
-                    ["Colour block", () => shapeLayer({ x: 0, y: 0.7, w: 1, h: 0.3 }, { color: "#0F2418", opacity: 0.9 })],
-                    ["Fade from the bottom", () => shapeLayer({ x: 0, y: 0.45, w: 1, h: 0.55 }, { kind: "fade-up", color: "#0F2418", opacity: 0.9 })],
-                    ["Fade from the top", () => shapeLayer({ x: 0, y: 0, w: 1, h: 0.5 }, { kind: "fade-down", color: "#0F2418", opacity: 0.85 })],
-                    ["Thin line", () => shapeLayer({ x: 0.08, y: 0.86, w: 0.84, h: 0.003 }, { kind: "line", color: "#E6D9B8", opacity: 0.7 })],
-                    ["Rounded panel", () => shapeLayer({ x: 0.08, y: 0.6, w: 0.84, h: 0.3 }, { color: "#F4EFE3", opacity: 0.95, radius: 0.03 })],
-                    ["Empty photo frame", () => imageLayer({ x: 0.15, y: 0.15, w: 0.7, h: 0.5 }, { radius: 0.02 })],
+                    ["Colour block", () => shapeLayer({ x: 0, y: 0.7, w: 1, h: 0.3 }, { color: design.background, opacity: 0.95 })],
+                    ["Fade from the bottom", () => shapeLayer({ x: 0, y: 0.45, w: 1, h: 0.55 }, { kind: "fade-up", color: design.background, opacity: 0.9 })],
+                    ["Fade from the top", () => shapeLayer({ x: 0, y: 0, w: 1, h: 0.5 }, { kind: "fade-down", color: design.background, opacity: 0.85 })],
+                    ["Red rule", () => shapeLayer({ x: 0.08, y: 0.86, w: 0.84, h: 0.003 }, { kind: "line", color: "#BC133E", opacity: 1 })],
+                    ["Panel", () => shapeLayer({ x: 0.08, y: 0.6, w: 0.84, h: 0.3 }, { color: "#F4F2EE", opacity: 0.96, radius: 0.004 })],
+                    ["Circle", () => shapeLayer({ x: 0.35, y: 0.35, w: 0.3, h: 0.3 * aspect }, { kind: "ellipse", color: "#BC133E", opacity: 1 })],
+                    ["Outline box", () => shapeLayer({ x: 0.08, y: 0.08, w: 0.84, h: 0.84 }, { color: "#FFFFFF", opacity: 0, stroke: { color: "#FFFFFF", width: 0.003 } })],
+                    ["Empty photo frame", () => imageLayer({ x: 0.15, y: 0.15, w: 0.7, h: 0.5 }, { radius: 0.004 })],
                   ] as [string, () => Layer][]
                 ).map(([label, make]) => (
                   <button key={label} type="button" className="btn-secondary btn-sm w-full justify-start" disabled={disabled} onClick={() => addLayer(make())}>
@@ -930,7 +1212,7 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
               {selBox && selected ? (
                 <div
                   className={`pointer-events-none absolute border-2 ${panMode ? "border-dashed border-warn" : "border-brand-hi"}`}
-                  style={{ left: pct(selBox.x), top: pct(selBox.y), width: pct(selBox.w), height: pct(Math.max(selBox.h, 0.02)) }}
+                  style={{ left: pct(selBox.x), top: pct(selBox.y), width: pct(selBox.w), height: pct(Math.max(selBox.h, 0.02)), transform: selected.rotation ? `rotate(${selected.rotation}deg)` : undefined }}
                   data-testid="design-selection"
                 >
                   {!readOnly && !panMode ? (
@@ -953,7 +1235,7 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
 
           <div className="card flex flex-wrap items-center gap-2 p-3" data-testid="design-actions">
             <button type="button" className="btn-primary" disabled={disabled || setupMissing} onClick={() => save(false)} data-testid="design-save">
-              {busy === "save" ? "Saving…" : mediaId ? "Update slide" : "Add to post"}
+              {busy === "save" ? "Saving…" : rebuild && mediaId === rebuild.mediaId && !savedOnce ? "Replace the original slide" : mediaId ? "Update slide" : "Add to post"}
             </button>
             {mediaId ? (
               <button type="button" className="btn-secondary" disabled={disabled || setupMissing || post.mediaCount >= MAX_CAROUSEL} onClick={() => save(true)} data-testid="design-save-new">
@@ -987,7 +1269,32 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
           {!selected ? (
             <>
               <p className="panel-title">Slide</p>
-              <Swatches label="Background" value={design.background} onChange={(hex) => commit({ ...design, background: hex })} />
+              <Swatches label="Background" value={design.background} onChange={(hex) => commit({ ...design, background: hex })} testId="slide-background" />
+              <div>
+                <span className="label">Colour theme</span>
+                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Colour themes" data-testid="design-themes">
+                  {THEMES.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => commit(applyTheme(design, t.key))}
+                      className={`flex h-12 flex-col items-start justify-between rounded-sm border px-1.5 py-1 text-left ${design.background.toUpperCase() === t.background ? "border-brand-hi ring-1 ring-brand-hi" : "border-line-strong"}`}
+                      style={{ background: t.background }}
+                      title={`${t.name} theme: recolours the background, text and accents`}
+                      data-testid={`theme-${t.key}`}
+                    >
+                      <span className="h-1 w-5 rounded-full" style={{ background: t.accent }} aria-hidden />
+                      <span className="text-[0.6875rem] font-semibold" style={{ color: t.heading }}>
+                        {t.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button type="button" className="btn-secondary btn-sm w-full" disabled={disabled} onClick={() => commit(applyWebsiteType(design))} data-testid="design-website-type">
+                Use the website fonts on all text
+              </button>
               <p className="hint">Select something on the slide to change it.</p>
               <div>
                 <span className="label">Layers (top first)</span>
@@ -995,7 +1302,7 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                   {[...design.layers].reverse().map((l) => (
                     <li key={l.id}>
                       <button type="button" className="btn-quiet btn-sm w-full justify-start truncate" onClick={() => setSelectedId(l.id)}>
-                        {l.type === "text" ? `Text: ${l.text.slice(0, 28) || "(empty)"}` : l.type === "image" ? (l.src ? "Photo" : "Empty photo frame") : "Shape"}
+                        {l.type === "text" ? `Text: ${l.text.slice(0, 28) || "(empty)"}` : l.type === "image" ? (l.src ? "Photo" : "Empty photo frame") : `Shape: ${SHAPE_NAMES[l.kind]}`}
                       </button>
                     </li>
                   ))}
@@ -1005,7 +1312,12 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
-                <p className="panel-title">{selected.type === "text" ? "Text" : selected.type === "image" ? "Photo" : "Shape"}</p>
+                <div className="min-w-0">
+                  <button type="button" className="link-arrow mb-0.5 text-[0.75rem]" onClick={() => setSelectedId(null)} data-testid="layer-deselect">
+                    ‹ Slide, colour themes and layers
+                  </button>
+                  <p className="panel-title">{selected.type === "text" ? "Text" : selected.type === "image" ? "Photo" : "Shape"}</p>
+                </div>
                 <div className="flex gap-0.5">
                   <button type="button" className="btn-quiet h-8 w-8 px-0" aria-label="Bring forward" title="Bring forward" disabled={disabled} onClick={() => moveLayer(selected.id, 1)}>
                     <ArrowUpIcon size={15} />
@@ -1037,16 +1349,49 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                   </label>
                   <label className="block">
                     <span className="label">Font</span>
-                    <select className="field" value={selected.font} onChange={(e) => updateLayer(selected.id, { font: e.target.value as FontKey })} data-testid="text-font">
-                      {FONT_KEYS.map((k) => (
-                        <option key={k} value={k}>
-                          {DESIGN_FONTS[k].label}
-                        </option>
-                      ))}
+                    <select
+                      className="field"
+                      value={selected.font}
+                      onChange={(e) => {
+                        const font = e.target.value as FontKey;
+                        updateLayer(selected.id, { font, weight: clampWeight(font, selected.weight) });
+                      }}
+                      style={{ fontFamily: DESIGN_FONTS[selected.font].family }}
+                      data-testid="text-font"
+                    >
+                      <optgroup label="harrytaylorgolf.com">
+                        {FONT_KEYS.filter((k) => DESIGN_FONTS[k].website).map((k) => (
+                          <option key={k} value={k}>
+                            {DESIGN_FONTS[k].label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Other">
+                        {FONT_KEYS.filter((k) => !DESIGN_FONTS[k].website).map((k) => (
+                          <option key={k} value={k}>
+                            {DESIGN_FONTS[k].label}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                   </label>
-                  <Slider label="Size" value={selected.size} min={0.015} max={0.3} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { size: v }, true)} testId="text-size" />
-                  <Slider label="Weight" value={selected.weight} min={300} max={800} step={100} onChange={(v) => updateLayer(selected.id, { weight: v }, true)} />
+                  <button type="button" className="btn-quiet btn-sm -mt-1 h-7 px-1.5 text-[0.75rem]" onClick={() => updateLayer(selected.id, websiteStyleFor(selected))} data-testid="text-website-style">
+                    Match the website style for a {ROLE_NAMES[selected.role]}
+                  </button>
+                  <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-end gap-2">
+                    <Slider label="Size" value={selected.size} min={0.012} max={0.3} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { size: v }, true)} testId="text-size" />
+                    <NumberInput label="Size" value={Math.round(selected.size * out.width)} min={12} max={400} unit="px" onChange={(v) => updateLayer(selected.id, { size: v / out.width })} testId="text-size-px" />
+                  </div>
+                  <Slider
+                    label="Weight"
+                    value={selected.weight}
+                    min={DESIGN_FONTS[selected.font].weights[0]}
+                    max={DESIGN_FONTS[selected.font].weights[1]}
+                    step={50}
+                    format={weightName}
+                    onChange={(v) => updateLayer(selected.id, { weight: v }, true)}
+                    testId="text-weight"
+                  />
                   <Swatches label="Colour" value={selected.color} onChange={(hex) => updateLayer(selected.id, { color: hex })} testId="text-colors" />
                   <div className="seg w-full" role="radiogroup" aria-label="Alignment">
                     {(["left", "center", "right"] as const).map((a) => (
@@ -1055,36 +1400,46 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                       </button>
                     ))}
                   </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-[0.8125rem]">
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={selected.uppercase} onChange={(e) => updateLayer(selected.id, { uppercase: e.target.checked })} />
-                      Capitals
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={selected.italic} onChange={(e) => updateLayer(selected.id, { italic: e.target.checked })} />
-                      Italic
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selected.pill)}
-                        onChange={(e) => updateLayer(selected.id, { pill: e.target.checked ? { color: "#E6D9B8", outline: true } : null })}
-                        data-testid="text-pill"
-                      />
-                      Tag outline
-                    </label>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    <Toggle label="Capitals" checked={selected.uppercase} onChange={(v) => updateLayer(selected.id, { uppercase: v })} testId="text-uppercase" />
+                    <Toggle label="Italic" checked={selected.italic} onChange={(v) => updateLayer(selected.id, { italic: v })} />
+                    <Toggle label="Underline" checked={selected.underline} onChange={(v) => updateLayer(selected.id, { underline: v })} testId="text-underline" />
                   </div>
-                  {selected.pill ? (
-                    <div className="space-y-2">
-                      <Swatches label="Tag colour" value={selected.pill.color} onChange={(hex) => updateLayer(selected.id, { pill: { ...selected.pill!, color: hex } })} />
-                      <label className="flex items-center gap-2 text-[0.8125rem]">
-                        <input type="checkbox" checked={!selected.pill.outline} onChange={(e) => updateLayer(selected.id, { pill: { ...selected.pill!, outline: !e.target.checked } })} />
-                        Filled tag
-                      </label>
-                    </div>
-                  ) : null}
-                  <Slider label="Letter spacing" value={selected.tracking} min={-0.05} max={0.4} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => updateLayer(selected.id, { tracking: v }, true)} />
+                  <Slider label="Letter spacing" value={selected.tracking} min={-0.08} max={0.4} step={0.005} format={(v) => `${v.toFixed(3)} em`} onChange={(v) => updateLayer(selected.id, { tracking: v }, true)} testId="text-tracking" />
                   <Slider label="Line spacing" value={selected.lineHeight} min={0.85} max={2} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => updateLayer(selected.id, { lineHeight: v }, true)} />
+
+                  <Section title="Tag behind the text" open={Boolean(selected.pill)} testId="text-tag-section">
+                    <Toggle label="Show a tag" checked={Boolean(selected.pill)} onChange={(v) => updateLayer(selected.id, { pill: v ? { color: theme.accent, outline: false, radius: 0.15, pad: 1 } : null })} testId="text-pill" />
+                    {selected.pill ? (
+                      <>
+                        <Swatches label="Tag colour" value={selected.pill.color} onChange={(hex) => updateLayer(selected.id, { pill: { ...selected.pill!, color: hex } })} />
+                        <Toggle label="Filled" checked={!selected.pill.outline} onChange={(v) => updateLayer(selected.id, { pill: { ...selected.pill!, outline: !v } })} />
+                        <Slider label="Roundness" value={selected.pill.radius} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateLayer(selected.id, { pill: { ...selected.pill!, radius: v } }, true)} testId="text-pill-radius" />
+                        <Slider label="Padding" value={selected.pill.pad} min={0.3} max={3} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateLayer(selected.id, { pill: { ...selected.pill!, pad: v } }, true)} />
+                      </>
+                    ) : null}
+                  </Section>
+                  <Section title="Shadow" open={Boolean(selected.shadow)}>
+                    <Toggle label="Drop shadow" checked={Boolean(selected.shadow)} onChange={(v) => updateLayer(selected.id, { shadow: v ? { color: "#000000", opacity: 0.45, blur: 0.012, x: 0, y: 0.004 } : null })} testId="text-shadow" />
+                    {selected.shadow ? (
+                      <>
+                        <Swatches label="Shadow colour" value={selected.shadow.color} onChange={(hex) => updateLayer(selected.id, { shadow: { ...selected.shadow!, color: hex } })} />
+                        <Slider label="Strength" value={selected.shadow.opacity} min={0} max={1} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { shadow: { ...selected.shadow!, opacity: v } }, true)} />
+                        <Slider label="Softness" value={selected.shadow.blur} min={0} max={0.06} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { shadow: { ...selected.shadow!, blur: v } }, true)} />
+                        <Slider label="Distance down" value={selected.shadow.y} min={-0.03} max={0.03} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { shadow: { ...selected.shadow!, y: v } }, true)} />
+                        <Slider label="Distance right" value={selected.shadow.x} min={-0.03} max={0.03} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { shadow: { ...selected.shadow!, x: v } }, true)} />
+                      </>
+                    ) : null}
+                  </Section>
+                  <Section title="Outline" open={Boolean(selected.stroke)}>
+                    <Toggle label="Outline the letters" checked={Boolean(selected.stroke)} onChange={(v) => updateLayer(selected.id, { stroke: v ? { color: "#0A0A0A", width: 0.002 } : null })} testId="text-stroke" />
+                    {selected.stroke ? (
+                      <>
+                        <Swatches label="Outline colour" value={selected.stroke.color} onChange={(hex) => updateLayer(selected.id, { stroke: { ...selected.stroke!, color: hex } })} />
+                        <Slider label="Thickness" value={selected.stroke.width} min={0.0005} max={0.012} step={0.0005} format={(v) => `${(v * out.width).toFixed(1)} px`} onChange={(v) => updateLayer(selected.id, { stroke: { ...selected.stroke!, width: v } }, true)} />
+                      </>
+                    ) : null}
+                  </Section>
                 </fieldset>
               ) : null}
 
@@ -1100,12 +1455,36 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                       <button type="button" className={`btn-sm w-full ${panMode ? "btn-primary" : "btn-secondary"}`} onClick={() => setPanMode((p) => !p)} data-testid="image-pan">
                         {panMode ? "Done moving the photo" : "Move the photo inside its frame"}
                       </button>
+                      <Toggle label="Flip left to right" checked={selected.flipX} onChange={(v) => updateLayer(selected.id, { flipX: v })} testId="image-flip" />
                       {softPhoto ? <p className="hint text-warn">This photo is small for its frame, so it may look soft on Instagram.</p> : null}
                     </>
                   ) : null}
-                  <Slider label="Rounded corners" value={selected.radius} min={0} max={0.2} step={0.005} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { radius: v }, true)} />
-                  <Swatches label="Colour wash" value={selected.tint?.color ?? "#0F2418"} onChange={(hex) => updateLayer(selected.id, { tint: { color: hex, opacity: selected.tint?.opacity || 0.3 } })} />
-                  <Slider label="Wash strength" value={selected.tint?.opacity ?? 0} min={0} max={0.9} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateLayer(selected.id, { tint: { color: selected.tint?.color ?? "#0F2418", opacity: v } }, true)} />
+                  <Section title="Adjust the photo" open testId="image-adjust">
+                    <Slider label="Brightness" value={selected.adjust.brightness} min={0.3} max={1.7} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { adjust: { ...selected.adjust, brightness: v } }, true)} testId="image-brightness" />
+                    <Slider label="Contrast" value={selected.adjust.contrast} min={0.3} max={1.7} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { adjust: { ...selected.adjust, contrast: v } }, true)} />
+                    <Slider label="Saturation" value={selected.adjust.saturation} min={0} max={2} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { adjust: { ...selected.adjust, saturation: v } }, true)} />
+                    <Slider label="Blur" value={selected.adjust.blur} min={0} max={0.03} step={0.0005} format={(v) => `${(v * out.width).toFixed(0)} px`} onChange={(v) => updateLayer(selected.id, { adjust: { ...selected.adjust, blur: v } }, true)} />
+                    <div className="flex items-center justify-between gap-2">
+                      <Toggle label="Black and white" checked={selected.adjust.grayscale} onChange={(v) => updateLayer(selected.id, { adjust: { ...selected.adjust, grayscale: v } })} testId="image-grayscale" />
+                      <button type="button" className="btn-quiet btn-sm h-7 px-1.5 text-[0.75rem]" onClick={() => updateLayer(selected.id, { adjust: { ...NO_ADJUST } })}>
+                        Reset
+                      </button>
+                    </div>
+                  </Section>
+                  <Section title="Colour wash">
+                    <Swatches label="Wash colour" value={selected.tint?.color ?? design.background} onChange={(hex) => updateLayer(selected.id, { tint: { color: hex, opacity: selected.tint?.opacity || 0.3 } })} />
+                    <Slider label="Wash strength" value={selected.tint?.opacity ?? 0} min={0} max={0.9} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { tint: { color: selected.tint?.color ?? design.background, opacity: v } }, true)} />
+                  </Section>
+                  <Section title="Corners and border">
+                    <Slider label="Rounded corners" value={selected.radius} min={0} max={0.2} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { radius: v }, true)} />
+                    <Toggle label="Border" checked={Boolean(selected.stroke)} onChange={(v) => updateLayer(selected.id, { stroke: v ? { color: "#FFFFFF", width: 0.006 } : null })} testId="image-border" />
+                    {selected.stroke ? (
+                      <>
+                        <Swatches label="Border colour" value={selected.stroke.color} onChange={(hex) => updateLayer(selected.id, { stroke: { ...selected.stroke!, color: hex } })} />
+                        <Slider label="Border width" value={selected.stroke.width} min={0.001} max={0.04} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { stroke: { ...selected.stroke!, width: v } }, true)} />
+                      </>
+                    ) : null}
+                  </Section>
                   {selected.src ? (
                     <button type="button" className="btn-quiet btn-sm" onClick={() => updateLayer(selected.id, { src: null })}>
                       Empty this frame
@@ -1118,23 +1497,62 @@ export function DesignEditor({ post, mediaId: initialMediaId, initial, urls: ini
                 <fieldset disabled={disabled} className="space-y-3">
                   <label className="block">
                     <span className="label">Kind</span>
-                    <select className="field" value={selected.kind} onChange={(e) => updateLayer(selected.id, { kind: e.target.value as ShapeLayer["kind"] })}>
-                      <option value="rect">Solid block</option>
-                      <option value="fade-up">Fade from the bottom</option>
-                      <option value="fade-down">Fade from the top</option>
-                      <option value="line">Line</option>
+                    <select className="field" value={selected.kind} onChange={(e) => updateLayer(selected.id, { kind: e.target.value as ShapeLayer["kind"] })} data-testid="shape-kind">
+                      {(Object.keys(SHAPE_NAMES) as ShapeLayer["kind"][]).map((k) => (
+                        <option key={k} value={k}>
+                          {SHAPE_NAMES[k]}
+                        </option>
+                      ))}
                     </select>
                   </label>
-                  <Swatches label="Colour" value={selected.color} onChange={(hex) => updateLayer(selected.id, { color: hex })} />
-                  <Slider label="Opacity" value={selected.opacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateLayer(selected.id, { opacity: v }, true)} />
+                  <Swatches label="Colour" value={selected.color} onChange={(hex) => updateLayer(selected.id, { color: hex })} testId="shape-colors" />
+                  <Slider label="Fill strength" value={selected.opacity} min={0} max={1} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { opacity: v }, true)} />
                   {selected.kind === "rect" ? (
-                    <Slider label="Rounded corners" value={selected.radius} min={0} max={0.2} step={0.005} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { radius: v }, true)} />
+                    <Slider label="Rounded corners" value={selected.radius} min={0} max={0.2} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { radius: v }, true)} />
+                  ) : null}
+                  {selected.kind === "rect" || selected.kind === "ellipse" ? (
+                    <Section title="Outline" open={Boolean(selected.stroke)}>
+                      <Toggle label="Outline" checked={Boolean(selected.stroke)} onChange={(v) => updateLayer(selected.id, { stroke: v ? { color: "#FFFFFF", width: 0.003 } : null })} testId="shape-stroke" />
+                      {selected.stroke ? (
+                        <>
+                          <Swatches label="Outline colour" value={selected.stroke.color} onChange={(hex) => updateLayer(selected.id, { stroke: { ...selected.stroke!, color: hex } })} />
+                          <Slider label="Thickness" value={selected.stroke.width} min={0.001} max={0.03} step={0.001} format={(v) => `${Math.round(v * out.width)} px`} onChange={(v) => updateLayer(selected.id, { stroke: { ...selected.stroke!, width: v } }, true)} />
+                        </>
+                      ) : null}
+                    </Section>
                   ) : null}
                 </fieldset>
               ) : null}
-              <p className="hint tabular-nums">
-                {Math.round(selected.box.x * out.width)}, {Math.round(selected.box.y * out.height)} · {Math.round(selected.box.w * out.width)} px wide
-              </p>
+
+              <Section title="Position, size and rotation" open testId="layer-arrange">
+                <fieldset disabled={disabled} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumberInput label="X" unit="px" value={Math.round(selected.box.x * out.width)} onChange={(v) => updateLayer(selected.id, { box: { ...selected.box, x: v / out.width } })} testId="layer-x" />
+                    <NumberInput label="Y" unit="px" value={Math.round(selected.box.y * out.height)} onChange={(v) => updateLayer(selected.id, { box: { ...selected.box, y: v / out.height } })} testId="layer-y" />
+                    <NumberInput label="Width" unit="px" min={4} max={out.width * 2} value={Math.round(selected.box.w * out.width)} onChange={(v) => updateLayer(selected.id, { box: { ...selected.box, w: v / out.width } })} testId="layer-w" />
+                    {selected.type !== "text" ? (
+                      <NumberInput label="Height" unit="px" min={2} max={out.height * 2} value={Math.round(selected.box.h * out.height)} onChange={(v) => updateLayer(selected.id, { box: { ...selected.box, h: v / out.height } })} testId="layer-h" />
+                    ) : null}
+                  </div>
+                  <div>
+                    <span className="label">Line up with the slide</span>
+                    <div className="grid grid-cols-6 gap-1" role="group" aria-label="Align to slide">
+                      {ALIGN_ACTIONS.map((a) => (
+                        <button key={a.key} type="button" className="btn-quiet btn-sm h-8 px-0 text-[0.6875rem]" title={a.title} onClick={() => alignToSlide(selected, a.key)} data-testid={`align-${a.key}`}>
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-2">
+                    <Slider label="Rotation" value={selected.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(v) => updateLayer(selected.id, { rotation: v }, true)} testId="layer-rotation" />
+                    <NumberInput label="Degrees" value={selected.rotation} min={-180} max={180} onChange={(v) => updateLayer(selected.id, { rotation: v })} />
+                  </div>
+                  {selected.type !== "shape" ? (
+                    <Slider label="Opacity" value={selected.opacity} min={0} max={1} step={0.01} format={pctFmt} onChange={(v) => updateLayer(selected.id, { opacity: v }, true)} testId="layer-opacity" />
+                  ) : null}
+                </fieldset>
+              </Section>
             </>
           )}
         </aside>

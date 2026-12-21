@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   LAYOUTS,
   applyLayout,
+  applyTheme,
+  applyWebsiteType,
+  clampWeight,
+  contrastText,
   coverRect,
   designPaths,
   designSchema,
@@ -131,5 +135,60 @@ describe("templates", () => {
     const out = applyLayout(current, tpl, { text: false });
     expect(imageLayers(out).map((l) => l.src?.path)).toEqual([src(9).path, src(1).path]);
     expect(out.layers.find((l) => l.type === "text" && l.role === "headline")).toMatchObject({ text: "Template words" });
+  });
+});
+
+describe("brand styling", () => {
+  it("keeps weights inside what each font has", () => {
+    expect(clampWeight("display", 900)).toBe(700);
+    expect(clampWeight("display", 120)).toBe(300);
+    expect(clampWeight("sans", 640)).toBe(650);
+  });
+
+  it("picks readable text for a colour", () => {
+    expect(contrastText("#F4F2EE")).toBe("#0A0A0A");
+    expect(contrastText("#BC133E")).toBe("#FFFFFF");
+    expect(contrastText("#0A0A0A")).toBe("#FFFFFF");
+  });
+
+  it("restyles every text layer in the website type by role", () => {
+    const d = applyWebsiteType(layoutByKey("carousel")!.build());
+    const texts = d.layers.filter((l) => l.type === "text");
+    const head = texts.find((t) => t.role === "headline")!;
+    const tag = texts.find((t) => t.role === "tag")!;
+    const sub = texts.find((t) => t.role === "sub")!;
+    expect(head).toMatchObject({ font: "display", weight: 700, uppercase: true });
+    expect(tag).toMatchObject({ font: "mono", uppercase: true });
+    expect(sub.font).toBe("sans");
+    expect(head.text).toBe("The HTG shop is open.");
+    expect(designSchema.safeParse(d).success).toBe(true);
+  });
+
+  it("recolours a design to a theme, fades following the background", () => {
+    const d = applyTheme(layoutByKey("hero")!.build(), "paper");
+    expect(d.background).toBe("#F4F2EE");
+    const fade = d.layers.find((l) => l.type === "shape")!;
+    expect(fade.type === "shape" && fade.color).toBe("#F4F2EE");
+    const head = d.layers.find((l) => l.type === "text" && l.role === "headline")!;
+    expect(head.type === "text" && head.color).toBe("#0A0A0A");
+    const tag = d.layers.find((l) => l.type === "text" && l.role === "tag")!;
+    expect(tag.type === "text" && tag.pill?.color).toBe("#BC133E");
+  });
+
+  it("reads designs saved before the new controls existed", () => {
+    const old = {
+      v: 1, layout: "hero", background: "#0F2418", photoStyle: "x",
+      layers: [
+        { id: "i1", type: "image", box: { x: 0, y: 0, w: 1, h: 1 }, src: null, zoom: 1, fx: 0.5, fy: 0.5, radius: 0, tint: null },
+        { id: "t1", type: "text", box: { x: 0.1, y: 0.1, w: 0.8, h: 0.1 }, text: "Hi", role: "tag", font: "sans", weight: 600, size: 0.03, color: "#FFFFFF", align: "left", uppercase: false, tracking: 0, lineHeight: 1.1, italic: false, pill: { color: "#E6D9B8", outline: true } },
+        { id: "s1", type: "shape", box: { x: 0, y: 0, w: 1, h: 0.5 }, kind: "fade-down", color: "#0F2418", opacity: 0.8, radius: 0 },
+      ],
+    };
+    const d = parseDesign(old)!;
+    expect(d).not.toBeNull();
+    const [img, text, shape] = d.layers;
+    expect(img.type === "image" && img.adjust).toEqual({ brightness: 1, contrast: 1, saturation: 1, blur: 0, grayscale: false });
+    expect(text.type === "text" && text.pill).toEqual({ color: "#E6D9B8", outline: true, radius: 1, pad: 1 });
+    expect(shape.type === "shape" && shape.rotation).toBe(0);
   });
 });

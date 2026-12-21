@@ -16,9 +16,9 @@ export const metadata = { title: "Design a slide" };
 
 const REF_LIMIT = 60;
 
-export default async function DesignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ media?: string }> }) {
+export default async function DesignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ media?: string; rebuild?: string }> }) {
   const { id } = await params;
-  const { media: mediaParam } = await searchParams;
+  const { media: mediaParam, rebuild: rebuildParam } = await searchParams;
   const supabase = await createClient();
   let post;
   try {
@@ -39,6 +39,8 @@ export default async function DesignPage({ params, searchParams }: { params: Pro
   if (!post) notFound();
 
   const editing = post.media.find((m) => m.id === mediaParam && m.designed) ?? null;
+  // A flat slide (uploaded or made elsewhere) to rebuild as layers in the brand fonts; saving replaces it.
+  const rebuilding = editing ? null : (post.media.find((m) => m.id === rebuildParam && !m.designed && m.url) ?? null);
   let initial = null;
   let setupMissing = false;
   if (editing) {
@@ -72,7 +74,8 @@ export default async function DesignPage({ params, searchParams }: { params: Pro
     .map((m, i) => ({ kind: "media", id: m.id, url: m.url as string, label: `Slide ${i + 1}${m.designed ? " (designed)" : ""}`, group: "This post" }));
 
   const urls = await signDesignPaths(supabase, [...(initial ? designPaths(initial) : []), ...templates.flatMap((t) => designPaths(t.design))]);
-  const slideNumber = editing ? post.media.findIndex((m) => m.id === editing.id) + 1 : post.media.length + 1;
+  const current = editing ?? rebuilding;
+  const slideNumber = current ? post.media.findIndex((m) => m.id === current.id) + 1 : post.media.length + 1;
 
   return (
     <div>
@@ -80,7 +83,7 @@ export default async function DesignPage({ params, searchParams }: { params: Pro
         <ArrowLeftIcon size={15} />
         Back to the post
       </Link>
-      <PageHeader eyebrow="Instagram · Designer" title={editing ? `Edit slide ${slideNumber}` : `Design slide ${slideNumber}`} />
+      <PageHeader eyebrow="Instagram · Designer" title={editing ? `Edit slide ${slideNumber}` : rebuilding ? `Rebuild slide ${slideNumber} in the brand fonts` : `Design slide ${slideNumber}`} />
       {setupMissing ? (
         <Banner tone="info" role="status">
           <span data-testid="design-setup">{DESIGN_SETUP_MESSAGE} Until then you can design and download slides, but not save them to the post.</span>
@@ -88,7 +91,8 @@ export default async function DesignPage({ params, searchParams }: { params: Pro
       ) : null}
       <DesignEditor
         post={{ id: post.id, ratio: post.cropRatio, status: post.status, itemId: post.itemId, mediaCount: post.media.length }}
-        mediaId={editing?.id ?? null}
+        mediaId={current?.id ?? null}
+        rebuild={rebuilding ? { mediaId: rebuilding.id, url: rebuilding.url as string, number: slideNumber } : null}
         initial={initial}
         urls={urls}
         templates={templates}
