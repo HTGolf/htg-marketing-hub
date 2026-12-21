@@ -13,6 +13,45 @@ goal, total sales, visitors, conversion rate, abandoned carts, ad spend, CPC, RO
 and the top performing ad. Each source is optional: without its keys Home shows a dash and a note, never an estimate.
 See [Connecting Shopify and Meta](#connecting-shopify-and-meta).
 
+## Content studio
+
+Open **Studio** in the navigation, or **Edit video** on a shoot plan. The editor at `/studio`
+works without extra cloud keys. It uses [Mediabunny](https://github.com/Vanilagy/mediabunny)
+([MPL-2.0](https://github.com/Vanilagy/mediabunny/blob/main/LICENSE)) and browser codecs.
+Use a recent desktop Chrome or Edge on HTTPS or localhost. Import photos or video, trim,
+split at the playhead, reorder, mute, set the crop and add one caption per clip. Split a clip
+to change text partway through. Export up to three minutes at 30 fps. The editor chooses
+H.264 MP4 with AAC for sound when supported, or VP9 WebM with Opus. Input support depends
+on the browser's decoders. Export downloads a file and never publishes it.
+
+**Save locally** stores one draft including media per user and item in this browser's IndexedDB,
+plus a separate draft when opened without an item. Save before navigating. Use a private browser
+profile on shared devices. Clearing site data removes drafts. Forget draft removes the stored copy.
+
+### Competitor research
+
+Open `/studio/competitors`. Run [0015_studio.sql](supabase/migrations/0015_studio.sql) once in
+the Supabase SQL editor for shared observations. Authenticated teammates can read, edit and
+remove entries. Inspiration and creating items work without that migration. The board shows
+the 500 newest entries. Observations and shoot ideas are separate, so editing one leaves the other intact.
+
+* Search a brand across public sites. For optional on-demand YouTube channel lookup, enable
+  YouTube Data API v3 and set `YOUTUBE_API_KEY` server-side. Enter a handle to view up to 20
+  recent uploads. API results stay in the lookup view. No social accounts are scraped or synced.
+* Record a public URL, technique, unanswered question, original demonstration and measurement.
+  Enter counts manually and use **HTG** for your own posts. Compare similar post ages and avoid
+  mixing paid and organic traffic. Reuse the exact URL when updating an observation.
+* Select a channel and optionally a rival. The board compares the latest observation per URL
+  with HTG for the same product and approach. Each side needs three measured posts before a
+  gap can be highlighted for testing. This is a screening rule, not a significance test.
+  Public interactions cannot establish revenue, conversion rate or ad profitability.
+* **Create shoot idea** saves an item with the source, two opening variants to test and a
+  seven-day measurement plan. Use the existing planning and calendar tools to take it to production.
+
+Run `npm test` for unit coverage. Set `E2E_FILES=e2e/studio.test.mjs` and run `npm run e2e`
+for the workflow against mock services. The test uses Playwright and can take a local browser
+executable path via `STUDIO_CHROME`.
+
 ## Local setup
 
 ```bash

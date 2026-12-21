@@ -629,6 +629,7 @@ export function ItemWorkspace({
               Edit details
             </button>
           )}
+          <Link href={`/studio?item=${item.id}`} className="btn-secondary btn-sm">Edit video</Link>
         </div>
 
         {detailsOpen ? (

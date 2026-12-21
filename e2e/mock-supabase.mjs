@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TABLES = [
+  "studio_research",
   "marketing_items",
   "brand_vision",
   "ai_usage",
@@ -120,6 +121,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
 
   const db = {
     marketing_items: [],
+    studio_research: [],
     brand_vision: [{ id: true, content: readSeedBrandVision(), updated_at: now() }],
     ai_usage: [],
     settings: [{ id: true, monthly_cap_usd: 200 }],
@@ -486,6 +488,7 @@ export function start({ port = 0, email, password, others = [], jwtSecret = cryp
         final_key: null, ig_container_id: null, design: null, created_by: claims.sub, created_at: t, ...row,
       };
     }
+    if (table === "studio_research") return { id: crypto.randomUUID(), created_at: t, ...row };
     if (table === "instagram_design_templates") {
       return { id: crypto.randomUUID(), crop_ratio: "4:5", created_by: claims.sub, created_by_name: null, created_at: t, updated_at: t, ...row };
     }

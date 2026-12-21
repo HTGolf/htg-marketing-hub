@@ -199,6 +199,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <PlusIcon size={16} />
                 New item
               </Link>
+              <Link href="/studio" className="btn-ghost">Video editor</Link>
+              <Link href="/studio/competitors" className="btn-ghost">Competitor research</Link>
             </div>
           </div>
           {next && nextDays !== null && nextDays >= 0 ? (

@@ -165,6 +165,7 @@ async function startApp(port, url, extraEnv) {
 let failed = false;
 try {
   console.log("e2e: building app against mocks");
+  delete env.YOUTUBE_API_KEY;
   await run(process.execPath, [NEXT_BIN, "build"], env);
 
   await Promise.all([
@@ -200,6 +201,7 @@ try {
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
   const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs", "e2e/products.test.mjs"];
+  if (!process.env.E2E_FILES) files.push("e2e/studio.test.mjs");
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,

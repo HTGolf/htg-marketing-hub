@@ -8,6 +8,8 @@ import { AgentIcon, InstagramIcon, PlusIcon, SettingsIcon, SignOutIcon, SparkIco
 import { Mark } from "./wordmark";
 
 const SECTIONS: { prefix: string; label: string }[] = [
+  { prefix: "/studio/competitors", label: "Competitor research" },
+  { prefix: "/studio", label: "Video studio" },
   { prefix: "/items/new", label: "New item" },
   { prefix: "/items/", label: "Shoot plan" },
   { prefix: "/items", label: "Items" },
