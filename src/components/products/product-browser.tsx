@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { BoxIcon, ExternalIcon, ImageIcon, SearchIcon, SparkIcon } from "@/components/ui/icons";
 import {
   FILTER_LABEL,
@@ -117,6 +118,9 @@ function ProductCard({ product: p, onCreate }: { product: Product; onCreate: () 
             <SparkIcon size={15} />
             Create ads
           </button>
+          {p.url && live ? (
+            <Link className="btn-secondary px-3" href={`/email?product=${encodeURIComponent(p.id)}`} aria-label={`Create email for ${p.title}`}>Email</Link>
+          ) : null}
           {p.url && live ? (
             <a href={p.url} target="_blank" rel="noopener noreferrer" className="btn-ghost btn-icon" aria-label={`Open ${p.title} on the website`} title="Open on the website">
               <ExternalIcon size={16} />

@@ -23,6 +23,12 @@ function Base({ size = 18, children, ...rest }: IconProps & { children: React.Re
   );
 }
 
+export const MailIcon = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="2" y="4.5" width="20" height="15" rx="2" />
+    <path d="m3 6 9 7 9-7" />
+  </Base>
+);
 export const HomeIcon = (p: IconProps) => (
   <Base {...p}>
     <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />

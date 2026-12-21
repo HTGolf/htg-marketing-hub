@@ -1,7 +1,7 @@
 /**
- * Server-only Supabase client with the service role key, for work that runs without a signed-in user (the daily
- * agents cron). It bypasses row level security, so it is used only by the cron route after its secret check, and
- * never for approving changes. The key is read from SUPABASE_SERVICE_ROLE_KEY: never NEXT_PUBLIC, never logged.
+ * Server-only Supabase client with the service role key, for protected email operations and work without a signed-in user (the daily
+ * agents cron). It bypasses row level security, so it is used by verified cron, email and webhook routes, and
+ * never in browser code. The key is read from SUPABASE_SERVICE_ROLE_KEY: never NEXT_PUBLIC, never logged.
  */
 import { createClient } from "@supabase/supabase-js";
 import type { ServerSupabase } from "./server";

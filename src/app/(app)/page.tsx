@@ -98,6 +98,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         }
       />
 
+      <nav aria-label="Start work" className="mb-7 flex flex-wrap items-center gap-2">
+        <Link className="btn-primary btn-sm" href="/email">Create email</Link>
+        <Link className="btn-secondary btn-sm" href="/products">Product ads</Link>
+        <Link className="btn-secondary btn-sm" href="/instagram">Instagram</Link>
+        <Link className="btn-quiet btn-sm" href="/assistant?q=Review%20our%20last%207%20days%20and%20suggest%20three%20priorities">Plan the week <ArrowRightIcon size={14}/></Link>
+      </nav>
       {/* Performance: is our ad money turning into sales, and what is driving it? */}
       <section aria-label="Performance" className="mb-12">
         {notice ? (

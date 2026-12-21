@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { FilmIcon, MailIcon } from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
-import { FilmIcon } from "@/components/ui/icons";
 import { useEffect, useRef } from "react";
 import { AgentIcon, BoxIcon, BrandIcon, CalendarIcon, ChatIcon, GlobeIcon, HomeIcon, InstagramIcon, ItemsIcon, PlusIcon, SettingsIcon } from "@/components/ui/icons";
 
@@ -16,6 +16,7 @@ export const NAV = [
   { href: "/assistant", label: "Assistant", Icon: ChatIcon },
   { href: "/seo", label: "SEO", Icon: GlobeIcon },
   { href: "/instagram", label: "Instagram", Icon: InstagramIcon },
+  { href: "/email", label: "Email", Icon: MailIcon },
   { href: "/agents", label: "Agents", Icon: AgentIcon },
   { href: "/brand", label: "Brand", Icon: BrandIcon },
   { href: "/settings", label: "Settings", Icon: SettingsIcon },
@@ -38,7 +39,7 @@ export function RailTip({ children }: { children: React.ReactNode }) {
 }
 
 const railButton =
-  "group relative grid h-[clamp(30px,calc((100dvh-240px)/12),46px)] w-[46px] place-items-center rounded-[13px] transition-[background-color,color,box-shadow] duration-200 ease-studio";
+  "group relative grid h-[clamp(26px,calc((100dvh-258px)/13),46px)] w-[46px] place-items-center rounded-[13px] transition-[background-color,color,box-shadow] duration-200 ease-studio";
 
 /** Desktop icon rail. */
 export function RailNav() {

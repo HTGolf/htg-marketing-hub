@@ -630,6 +630,7 @@ export function ItemWorkspace({
             </button>
           )}
           <Link href={`/studio?item=${item.id}`} className="btn-secondary btn-sm">Edit video</Link>
+          <Link href={`/email?item=${item.id}`} className="btn-secondary btn-sm">Create email</Link>
         </div>
 
         {detailsOpen ? (

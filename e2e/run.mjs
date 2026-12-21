@@ -109,6 +109,7 @@ const env = {
   NEXT_PUBLIC_SUPABASE_URL: supabase.url,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: supabase.anonKey,
   ANTHROPIC_API_KEY: "e2e-placeholder-key",
+  EMAIL_LIVE:"false", EMAIL_OPERATOR_IDS:"", EMAIL_AWS_ACCESS_KEY_ID:"", EMAIL_AWS_SECRET_ACCESS_KEY:"", EMAIL_SHOPIFY_WEBHOOK_SECRET:"",
   ANTHROPIC_BASE_URL: claude.url,
   ANTHROPIC_WORKSPACE_ID: "wrkspc_e2e_placeholder",
   NO_PROXY: "127.0.0.1,localhost",
@@ -201,7 +202,7 @@ try {
 
   // E2E_FILES="e2e/assistant.test.mjs" runs a subset while working on one area.
   const files = process.env.E2E_FILES?.split(/[ ,]+/).filter(Boolean) ?? ["e2e/app.test.mjs", "e2e/assistant.test.mjs", "e2e/references.test.mjs", "e2e/refunds.test.mjs", "e2e/insights.test.mjs", "e2e/agents.test.mjs", "e2e/auth.test.mjs", "e2e/seo.test.mjs", "e2e/site-audit-prelaunch.test.mjs", "e2e/seo-fix.test.mjs", "e2e/seo-keywords.test.mjs", "e2e/instagram.test.mjs", "e2e/instagram-design.test.mjs", "e2e/instagram-inbox.test.mjs", "e2e/products.test.mjs"];
-  if (!process.env.E2E_FILES) files.push("e2e/studio.test.mjs");
+  if (!process.env.E2E_FILES) files.push("e2e/studio.test.mjs", "e2e/email.test.mjs");
   await run("node", ["--test", "--test-concurrency=1", ...files], {
     ...env,
     E2E_BASE_URL: appUrl,

@@ -23,7 +23,11 @@ export async function proxy(request: NextRequest) {
   const isLogin = pathname === "/login";
   // The crons have no session: each checks its own bearer secret (and must not be redirected, which a cron
   // treats as final).
-  const isCron = pathname === "/api/cron/agents" || pathname === "/api/cron/instagram";
+  // These handlers verify a per-delivery token or a webhook signature. No session cookies are needed.
+  if (["/api/email/unsubscribe", "/api/email/shopify"].includes(pathname)) {
+    return NextResponse.next();
+  }
+  const isCron = pathname === "/api/cron/agents" || pathname === "/api/cron/instagram" || pathname === "/api/cron/email";
   const isPublic = isLogin || pathname === "/auth/confirm" || isCron;
   const csp = frameAncestors(process.env.SHOPIFY_STORE_DOMAIN, process.env.FRAME_ANCESTORS_EXTRA);
 

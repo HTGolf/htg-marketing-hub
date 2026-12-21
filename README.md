@@ -13,6 +13,13 @@ goal, total sales, visitors, conversion rate, abandoned carts, ad spend, CPC, RO
 and the top performing ad. Each source is optional: without its keys Home shows a dash and a note, never an estimate.
 See [Connecting Shopify and Meta](#connecting-shopify-and-meta).
 
+## Email
+
+Open **Email** from the navigation or choose **Create email** from Home or a shoot plan.
+Product cards can start an email with a product image and link. Use the template library,
+banner editor and desktop or phone preview before saving a draft. See the [email setup guide](docs/email.md)
+for migrations 0016–0018, operator access, imports and the separate steps for enabling Amazon SES.
+
 ## Content studio
 
 Open **Studio** in the navigation, or **Edit video** on a shoot plan. The editor at `/studio`
